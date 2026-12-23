@@ -24,6 +24,11 @@
       <div class="progress-bar" style="width:{{ order.progress_percent }}%;"></div>
     </div>
 
+    {% if order.status == 'Cancelled' %}
+    <div class="alert alert-editorial alert-warning mb-0 small" role="status">
+      This booking has been cancelled and is no longer active in the production schedule.
+    </div>
+    {% else %}
     <div class="stage-stepper">
       {% for stage in stages %}
         {% set idx = loop.index0 %}
@@ -34,6 +39,7 @@
         </div>
       {% endfor %}
     </div>
+    {% endif %}
   </div>
 </div>
 
@@ -124,7 +130,7 @@
               {% if val %}
               <tr>
                 <td class="text-body-muted py-2">{{ field.label }}</td>
-                <td class="text-end fw-medium text-ink tabular py-2">{{ val }}</td>
+                <td class="text-end fw-medium text-ink tabular py-2">{{ val }} {{ customer.measurement_unit or 'inches' }}</td>
               </tr>
               {% endif %}
             {% endfor %}
@@ -136,14 +142,82 @@
       </div>
     </div>
 
+    {% if can_modify %}
+    <div class="sheet">
+      <div class="sheet-header">
+        <h2 class="sheet-title">Manage Booking</h2>
+      </div>
+      <div class="sheet-body">
+        <details class="mb-3">
+          <summary class="small fw-medium text-ink" style="cursor:pointer;">Update schedule, fabric or address</summary>
+          <form method="POST" action="{{ url_for('customer.update_order', order_id=order.order_id) }}" class="mt-3 d-grid gap-2" data-api-form="customer-order-update" data-api-endpoint="/customer/orders/{{ order.order_id }}" data-api-method="PATCH" data-api-reload="true" data-api-loading="Updating booking...">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div>
+              <label class="form-label small" for="upd_fabric_type">Preferred fabric</label>
+              <input type="text" class="form-control form-control-sm" id="upd_fabric_type" name="fabric_type" value="{{ order.fabric_type }}">
+            </div>
+            <div>
+              <label class="form-label small" for="upd_fabric_source">Fabric arrangement</label>
+              <select class="form-select form-select-sm" id="upd_fabric_source" name="fabric_source">
+                <option value="Customer's own fabric" {% if (order.fabric_source or "Customer's own fabric") == "Customer's own fabric" %}selected{% endif %}>I will provide my own fabric</option>
+                <option value="Shop fabric" {% if order.fabric_source == "Shop fabric" %}selected{% endif %}>I need fabric from the shop</option>
+              </select>
+            </div>
+            <div class="row g-2">
+              <div class="col-6">
+                <label class="form-label small" for="upd_appt_date">Appointment</label>
+                <input type="date" class="form-control form-control-sm tabular" id="upd_appt_date" name="appointment_date" min="{{ today_iso }}" value="{{ order.appointment_date }}" required>
+              </div>
+              <div class="col-6">
+                <label class="form-label small" for="upd_appt_slot">Slot</label>
+                <select class="form-select form-select-sm" id="upd_appt_slot" name="appointment_slot" required>
+                  {% for slot in time_slots %}
+                    <option value="{{ slot }}" {% if order.appointment_slot == slot %}selected{% endif %}>{{ slot }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-6">
+                <label class="form-label small" for="upd_pickup_date">Pickup</label>
+                <input type="date" class="form-control form-control-sm tabular" id="upd_pickup_date" name="pickup_date" min="{{ today_iso }}" value="{{ order.pickup_date }}" required>
+              </div>
+              <div class="col-6">
+                <label class="form-label small" for="upd_delivery_date">Delivery</label>
+                <input type="date" class="form-control form-control-sm tabular" id="upd_delivery_date" name="delivery_date" min="{{ today_iso }}" value="{{ order.delivery_date }}" required>
+              </div>
+            </div>
+            <div>
+              <label class="form-label small" for="upd_address">Pickup &amp; delivery address</label>
+              <input type="text" class="form-control form-control-sm" id="upd_address" name="pickup_address" value="{{ order.pickup_address }}" required>
+            </div>
+            <div>
+              <label class="form-label small" for="upd_instructions">Special instructions</label>
+              <input type="text" class="form-control form-control-sm" id="upd_instructions" name="special_instructions" value="{{ order.special_instructions or '' }}">
+            </div>
+            <button type="submit" class="btn-outline-ink btn-compact mt-1">Save Changes</button>
+          </form>
+        </details>
+
+        <details class="pt-3 rule-top">
+          <summary class="small fw-medium text-danger" style="cursor:pointer;">Cancel this booking</summary>
+          <form method="POST" action="{{ url_for('customer.cancel_order', order_id=order.order_id) }}" class="mt-3 d-grid gap-2" data-api-form="customer-order-cancel" data-api-endpoint="/customer/orders/{{ order.order_id }}/cancel" data-api-method="POST" data-api-reload="true" data-api-loading="Cancelling...">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label class="form-label small" for="cancel_reason">Reason (optional)</label>
+            <input type="text" class="form-control form-control-sm" id="cancel_reason" name="cancel_reason" placeholder="e.g., Schedule changed">
+            <button type="submit" class="btn-outline-danger-quiet w-100">Confirm Cancellation</button>
+          </form>
+        </details>
+      </div>
+    </div>
+    {% endif %}
+
     <div class="sheet">
       <div class="sheet-header">
         <h2 class="sheet-title">Post-Order</h2>
       </div>
       <div class="sheet-body">
         <div class="d-grid gap-2">
-          <a href="{{ url_for('customer.feedback') }}" class="btn-ink btn-compact">Submit Feedback</a>
-          <a href="{{ url_for('customer.complaints') }}" class="btn-outline-ink btn-compact">Raise a Complaint</a>
+          <a href="{{ url_for('customer.feedback', order_id=order.order_id) }}" class="btn-ink btn-compact">Submit Feedback</a>
+          <a href="{{ url_for('customer.complaints', order_id=order.order_id) }}" class="btn-outline-ink btn-compact">Raise a Complaint</a>
         </div>
         {% if existing_feedback %}
         <div class="mt-3 pt-3 rule-top small">

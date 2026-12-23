@@ -30,6 +30,7 @@ from services.auth_service import (
     verify_password,
 )
 from services.data_service import get_repo
+from services.notification_service import get_notification_service
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 
@@ -157,7 +158,7 @@ def register() -> object:
             errors.append("Passwords do not match.")
 
         repo = get_repo()
-        if not errors and repo.get_customer_by_email(email):
+        if not errors and (repo.get_customer_by_email(email) or repo.get_admin_by_email(email)):
             errors.append("An account with this email already exists.")
 
         if errors:
@@ -176,7 +177,8 @@ def register() -> object:
             city=city,
             postal_code=postal_code,
         )
-        repo.save_customer(customer.to_dict())
+        saved = repo.save_customer(customer.to_dict())
+        get_notification_service().notify_customer_registered(saved)
         login_user_session(
             user_id=customer.customer_id,
             role=ROLE_CUSTOMER,
@@ -265,7 +267,8 @@ def register_tailor() -> object:
             approval_status=APPROVAL_PENDING,
             availability_status="Unavailable",
         )
-        repo.save_tailor(tailor.to_dict())
+        saved = repo.save_tailor(tailor.to_dict())
+        get_notification_service().notify_tailor_registered(saved)
         flash(
             "Tailor application submitted! An administrator will review and approve your profile shortly.",
             "info",

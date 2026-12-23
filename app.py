@@ -133,7 +133,17 @@ def _register_error_handlers(app: Flask) -> None:
         return render_template("errors/404.html"), 404
 
     @app.errorhandler(500)
-    def server_error(_err: Any) -> Any:
+    def server_error(err: Any) -> Any:
+        try:
+            notifier = app.extensions.get("notifications")
+            if notifier is not None:
+                safe_endpoint = request.endpoint or "unmatched_route"
+                notifier.notify_system_error(
+                    f"HTTP 500 ({safe_endpoint})",
+                    type(err).__name__,
+                )
+        except Exception:
+            pass
         if _is_api_request():
             return jsonify({"error": "An unexpected server error occurred."}), 500
         return render_template("errors/500.html"), 500

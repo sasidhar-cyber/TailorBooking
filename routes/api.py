@@ -306,7 +306,7 @@ def api_register_customer() -> tuple[Any, int]:
         return _json_error(errors[0], 400, errors=errors)
 
     repo = get_repo()
-    if repo.get_customer_by_email(email):
+    if repo.get_customer_by_email(email) or repo.get_admin_by_email(email):
         return _json_error("An account with this email already exists.", 409)
 
     customer = Customer(
@@ -320,6 +320,7 @@ def api_register_customer() -> tuple[Any, int]:
         postal_code=postal_code,
     )
     saved = repo.save_customer(customer.to_dict())
+    get_notification_service().notify_customer_registered(saved)
     login_user_session(
         user_id=customer.customer_id,
         role=ROLE_CUSTOMER,
@@ -394,6 +395,7 @@ def api_register_tailor() -> tuple[Any, int]:
         availability_status="Unavailable",
     )
     saved = repo.save_tailor(tailor.to_dict())
+    get_notification_service().notify_tailor_registered(saved)
     return (
         jsonify(
             {
@@ -565,6 +567,25 @@ def api_customer_measurements() -> tuple[Any, int]:
             "measurements_updated_at": today_iso,
         },
     )
+    if updated:
+        repo = get_repo()
+        active_orders = [
+            o
+            for o in repo.list_orders_by_customer(customer["customer_id"])
+            if o.get("status") not in {"Completed", "Cancelled"} and o.get("tailor_id")
+        ]
+        tailors_by_id: dict[str, dict[str, Any]] = {}
+        for order in active_orders:
+            tid = order.get("tailor_id", "")
+            if tid and tid not in tailors_by_id:
+                t_rec = repo.get_tailor_by_id(tid)
+                if t_rec:
+                    tailors_by_id[tid] = t_rec
+        get_notification_service().notify_measurements_updated(
+            updated,
+            active_orders=active_orders,
+            tailors_by_id=tailors_by_id,
+        )
     return (
         jsonify(
             {
@@ -676,9 +697,12 @@ def api_customer_orders() -> tuple[Any, int]:
         updated_at=now,
     )
     saved = repo.save_order(order.to_dict())
-    notif = get_notification_service().send_booking_confirmation(saved)
+    notif, _admin_notifs = get_notification_service().notify_booking_created(saved)
     if notif.get("status") == "sent":
-        message = f"Booking {order_id} confirmed successfully! A confirmation email has been sent."
+        if notif.get("delivery_scope") == "direct_email":
+            message = f"Booking {order_id} confirmed successfully! A confirmation email has been sent."
+        else:
+            message = f"Booking {order_id} confirmed successfully! A booking notification alert has been queued."
     elif notif.get("status") == "simulated":
         message = f"Booking {order_id} created successfully! Your confirmation details are available in your account."
     else:
@@ -692,6 +716,7 @@ def api_customer_orders() -> tuple[Any, int]:
                 "notification": {
                     "status": notif.get("status"),
                     "channel": notif.get("channel"),
+                    "delivery_scope": notif.get("delivery_scope"),
                     "message_id": notif.get("message_id"),
                 },
                 "redirect_url": url_for("customer.order_detail", order_id=order_id),
@@ -701,7 +726,7 @@ def api_customer_orders() -> tuple[Any, int]:
     )
 
 
-@api_bp.route("/customer/orders/<order_id>", methods=["GET"])
+@api_bp.route("/customer/orders/<order_id>", methods=["GET", "PATCH", "PUT"])
 @api_role_required(ROLE_CUSTOMER)
 def api_customer_order_detail(order_id: str) -> tuple[Any, int]:
     customer = _require_customer_record()
@@ -711,8 +736,131 @@ def api_customer_order_detail(order_id: str) -> tuple[Any, int]:
     order = repo.get_order_by_id(order_id)
     if not order or order.get("customer_id") != customer["customer_id"]:
         return _json_error("Order not found.", 404)
-    feedback_items = repo.list_feedback_by_order(order_id)
-    return jsonify({"order": order, "feedback": feedback_items, "stages": ORDER_STAGES}), 200
+    if request.method == "GET":
+        feedback_items = repo.list_feedback_by_order(order_id)
+        return jsonify({"order": order, "feedback": feedback_items, "stages": ORDER_STAGES}), 200
+
+    if order.get("status") not in {"Pending", "Confirmed", "Assigned"}:
+        return _json_error("This order can no longer be modified because work has already progressed.", 400)
+
+    data = _get_payload()
+    fabric_type = sanitize_text(str(data.get("fabric_type", order.get("fabric_type", "Customer Provided"))), 80) or "Customer Provided"
+    fabric_source = sanitize_text(str(data.get("fabric_source", order.get("fabric_source", "Customer's own fabric"))), 40) or "Customer's own fabric"
+    appointment_date_raw = str(data.get("appointment_date", order.get("appointment_date", "")) or "").strip()
+    appointment_slot = sanitize_text(str(data.get("appointment_slot", order.get("appointment_slot", ""))), 40)
+    pickup_date_raw = str(data.get("pickup_date", order.get("pickup_date", "")) or "").strip()
+    delivery_date_raw = str(data.get("delivery_date", order.get("delivery_date", "")) or "").strip()
+    pickup_address = sanitize_text(str(data.get("pickup_address", order.get("pickup_address", ""))), 250)
+    special_instructions = sanitize_text(str(data.get("special_instructions", order.get("special_instructions", ""))), 400)
+
+    appt_date = parse_iso_date(appointment_date_raw)
+    pickup_date = parse_iso_date(pickup_date_raw)
+    delivery_date = parse_iso_date(delivery_date_raw)
+    today = date.today()
+
+    errors: list[str] = []
+    if fabric_source not in {"Customer's own fabric", "Shop fabric"}:
+        errors.append("Please select a valid fabric arrangement.")
+    if not appt_date or appt_date < today:
+        errors.append("Appointment date must be today or a future date.")
+    if appointment_slot not in TIME_SLOTS:
+        errors.append("Please select a valid appointment time slot.")
+    if not pickup_date or pickup_date < today:
+        errors.append("Pickup date must be today or a future date.")
+    if not delivery_date or (pickup_date and delivery_date < pickup_date):
+        errors.append("Delivery date must be on or after the pickup date.")
+    if len(pickup_address) < 5:
+        errors.append("Please enter a valid pickup/delivery address.")
+    if errors:
+        return _json_error(errors[0], 400, errors=errors)
+
+    assert appt_date is not None and pickup_date is not None and delivery_date is not None
+    candidates = {
+        "fabric_type": ("Fabric type", fabric_type),
+        "fabric_source": ("Fabric arrangement", fabric_source),
+        "appointment_date": ("Appointment date", appt_date.isoformat()),
+        "appointment_slot": ("Appointment slot", appointment_slot),
+        "pickup_date": ("Pickup date", pickup_date.isoformat()),
+        "delivery_date": ("Delivery date", delivery_date.isoformat()),
+        "pickup_address": ("Pickup address", pickup_address),
+        "special_instructions": ("Special instructions", special_instructions),
+    }
+    updates: dict[str, Any] = {}
+    changes: list[str] = []
+    for key, (label, new_val) in candidates.items():
+        old_val = order.get(key, "")
+        if str(old_val) != str(new_val):
+            updates[key] = new_val
+            changes.append(f"{label}: '{old_val or 'Not set'}' -> '{new_val or 'Not set'}'")
+
+    if not updates:
+        return jsonify({"message": "No changes were detected on your booking.", "order": order}), 200
+
+    history = list(order.get("status_history") or [])
+    history.append(
+        {
+            "status": order.get("status", "Pending"),
+            "note": "Booking details updated: " + "; ".join(changes),
+            "updated_by": customer["full_name"],
+            "timestamp": utc_now_iso(),
+        }
+    )
+    updates["status_history"] = history
+    updated = repo.update_order(order_id, updates)
+    if updated:
+        tailor = repo.get_tailor_by_id(updated["tailor_id"]) if updated.get("tailor_id") else None
+        get_notification_service().notify_booking_updated(
+            updated,
+            changes=changes,
+            actor=customer["full_name"],
+            tailor=tailor,
+        )
+    return jsonify({"message": f"Booking {order_id} updated successfully.", "order": updated}), 200
+
+
+@api_bp.route("/customer/orders/<order_id>/cancel", methods=["POST"])
+@api_role_required(ROLE_CUSTOMER)
+def api_customer_cancel_order(order_id: str) -> tuple[Any, int]:
+    customer = _require_customer_record()
+    if not customer:
+        return _json_error("Customer profile not found.", 404)
+    repo = get_repo()
+    order = repo.get_order_by_id(order_id)
+    if not order or order.get("customer_id") != customer["customer_id"]:
+        return _json_error("Order not found.", 404)
+    if order.get("status") not in {"Pending", "Confirmed", "Assigned"}:
+        return _json_error("Only pending, confirmed, or newly assigned bookings can be cancelled online.", 400)
+
+    reason = sanitize_text(str(_get_payload().get("cancel_reason") or ""), 250) or "Cancelled by customer."
+    prev_status = order.get("status", "Pending")
+    history = list(order.get("status_history") or [])
+    history.append(
+        {
+            "status": "Cancelled",
+            "note": f"Booking cancelled by customer. Reason: {reason}",
+            "updated_by": customer["full_name"],
+            "timestamp": utc_now_iso(),
+        }
+    )
+    updated = repo.update_order(
+        order_id,
+        {
+            "status": "Cancelled",
+            "progress_note": f"Booking cancelled. Reason: {reason}",
+            "status_history": history,
+        },
+    )
+    if updated:
+        tailor = repo.get_tailor_by_id(updated["tailor_id"]) if updated.get("tailor_id") else None
+        get_notification_service().notify_order_status_changed(
+            updated,
+            prev_status=prev_status,
+            new_status="Cancelled",
+            actor=customer["full_name"],
+            note=reason,
+            tailor=tailor,
+        )
+    return jsonify({"message": f"Booking {order_id} has been cancelled.", "order": updated}), 200
 
 
 @api_bp.route("/customer/appointments", methods=["GET"])
@@ -779,6 +927,7 @@ def api_customer_feedback() -> tuple[Any, int]:
         comments=comments,
     )
     saved = repo.save_feedback(item.to_dict())
+    get_notification_service().notify_feedback_submitted(saved)
     return jsonify({"message": "Thank you! Your feedback has been submitted.", "feedback": saved}), 201
 
 
@@ -830,6 +979,7 @@ def api_customer_escalations() -> tuple[Any, int]:
         status="Open",
     )
     saved = repo.save_escalation(esc.to_dict())
+    get_notification_service().notify_escalation_submitted(saved)
     return (
         jsonify(
             {
@@ -925,10 +1075,16 @@ def api_tailor_order_detail(order_id: str) -> tuple[Any, int]:
             200,
         )
 
+    if order.get("status") == "Cancelled":
+        return _json_error("Cancelled orders cannot be modified.", 400)
+    if order.get("status") == "Completed":
+        return _json_error("Completed orders cannot be modified by tailors.", 400)
+
     data = _get_payload()
     new_status = sanitize_text(str(data.get("status") or ""), 40)
     progress_raw = str(data.get("progress_percent") if data.get("progress_percent") is not None else "").strip()
     progress_note = sanitize_text(str(data.get("progress_note") or ""), 400)
+    delivery_date_raw = str(data.get("delivery_date") or "").strip()
 
     if new_status not in TAILOR_ALLOWED_STATUSES:
         return _json_error("Please select a valid order status.", 400)
@@ -943,31 +1099,78 @@ def api_tailor_order_detail(order_id: str) -> tuple[Any, int]:
     if new_status == "Completed":
         progress_percent = 100
 
+    updates: dict[str, Any] = {}
+    schedule_changes: list[str] = []
+    if delivery_date_raw and delivery_date_raw != order.get("delivery_date", ""):
+        parsed_delivery = parse_iso_date(delivery_date_raw)
+        pickup_ref = parse_iso_date(order.get("pickup_date", "")) or date.today()
+        if not parsed_delivery or parsed_delivery < pickup_ref:
+            return _json_error("Delivery date must be on or after the pickup date.", 400)
+        updates["delivery_date"] = parsed_delivery.isoformat()
+        schedule_changes.append(
+            f"Delivery date: '{order.get('delivery_date', 'TBD')}' -> '{parsed_delivery.isoformat()}'"
+        )
+
+    prev_status = order.get("status", "Pending")
+    prev_pct = int(order.get("progress_percent", 0))
+    prev_note = order.get("progress_note", "")
+    new_note = progress_note or prev_note
+    status_changed = prev_status != new_status
+    progress_changed = (prev_pct != progress_percent) or (prev_note != new_note)
+
+    if not status_changed and not progress_changed and not schedule_changes:
+        return jsonify({"message": "No changes were made to this order.", "order": order}), 200
+
     history = list(order.get("status_history") or [])
+    note_text = progress_note or f"Progress updated to {progress_percent}%."
+    if schedule_changes:
+        note_text = f"{note_text} ({'; '.join(schedule_changes)})"
     history.append(
         {
             "status": new_status,
-            "note": progress_note or f"Progress updated to {progress_percent}%.",
+            "note": note_text,
             "updated_by": tailor["full_name"],
             "timestamp": utc_now_iso(),
         }
     )
 
-    was_completed = order.get("status") == "Completed"
-    updated = repo.update_order(
-        order_id,
+    was_completed = prev_status == "Completed"
+    already_counted = bool(order.get("completion_counted")) or was_completed
+    if new_status == "Completed":
+        updates["completion_counted"] = True
+    updates.update(
         {
             "status": new_status,
             "progress_percent": progress_percent,
-            "progress_note": progress_note or order.get("progress_note", ""),
+            "progress_note": new_note,
             "status_history": history,
-        },
+        }
     )
-    if new_status == "Completed" and not was_completed:
+    updated = repo.update_order(order_id, updates)
+    if new_status == "Completed" and not already_counted:
         repo.update_tailor(
             tailor["tailor_id"],
             {"completed_orders": int(tailor.get("completed_orders", 0)) + 1},
         )
+    if updated:
+        notifier = get_notification_service()
+        if status_changed or progress_changed:
+            notifier.notify_order_status_changed(
+                updated,
+                prev_status=prev_status,
+                new_status=new_status,
+                actor=tailor["full_name"],
+                note=note_text,
+                tailor=tailor,
+                schedule_changes=schedule_changes or None,
+            )
+        elif schedule_changes:
+            notifier.notify_booking_updated(
+                updated,
+                changes=schedule_changes,
+                actor=tailor["full_name"],
+                tailor=tailor,
+            )
     return (
         jsonify(
             {
@@ -1080,12 +1283,14 @@ def api_admin_tailor_decision(tailor_id: str) -> tuple[Any, int]:
             tailor_id,
             {"approval_status": APPROVAL_APPROVED, "availability_status": "Available"},
         )
+        get_notification_service().notify_tailor_decision(updated or tailor, "approve")
         msg = f"Approved tailor profile for {tailor['full_name']}."
     elif action == "reject":
         updated = repo.update_tailor(
             tailor_id,
             {"approval_status": APPROVAL_REJECTED, "availability_status": "Unavailable"},
         )
+        get_notification_service().notify_tailor_decision(updated or tailor, "reject")
         msg = f"Rejected tailor application for {tailor['full_name']}."
     else:
         return _json_error("Invalid action specified. Use 'approve' or 'reject'.", 400)
@@ -1165,6 +1370,10 @@ def api_admin_update_order(order_id: str) -> tuple[Any, int]:
     admin_user = current_user()
     actor = admin_user["full_name"] if admin_user else "Administrator"
 
+    prev_status = order.get("status", "Pending")
+    prev_tailor_id = order.get("tailor_id", "")
+    prev_tailor = repo.get_tailor_by_id(prev_tailor_id) if prev_tailor_id else None
+    new_tailor = None
     updates: dict[str, Any] = {}
     note_parts: list[str] = []
 
@@ -1172,27 +1381,36 @@ def api_admin_update_order(order_id: str) -> tuple[Any, int]:
         tailor = repo.get_tailor_by_id(tailor_id)
         if not tailor or tailor.get("approval_status") != APPROVAL_APPROVED:
             return _json_error("Please choose an approved tailor.", 400)
-        updates["tailor_id"] = tailor["tailor_id"]
-        updates["tailor_name"] = tailor["full_name"]
+        new_tailor = tailor
+        if tailor_id != prev_tailor_id:
+            updates["tailor_id"] = tailor["tailor_id"]
+            updates["tailor_name"] = tailor["full_name"]
+            note_parts.append(f"Assigned to {tailor['full_name']}")
         if new_status == "Pending":
             new_status = "Assigned"
-        note_parts.append(f"Assigned to {tailor['full_name']}")
-    elif "tailor_id" in data and new_status == "Pending":
+    elif "tailor_id" in data and new_status == "Pending" and prev_tailor_id:
         updates["tailor_id"] = ""
         updates["tailor_name"] = ""
+        note_parts.append("Unassigned tailor")
 
     if new_status not in ORDER_STATUSES:
         return _json_error("Invalid order status.", 400)
 
+    status_changed = new_status != prev_status
+    tailor_changed = "tailor_id" in updates
+    if not status_changed and not tailor_changed:
+        return jsonify({"message": f"No changes were made to order {order_id}.", "order": order}), 200
+
     updates["status"] = new_status
     if new_status == "Assigned" and int(order.get("progress_percent", 0)) < 20:
         updates["progress_percent"] = 20
-        updates["progress_note"] = f"Assigned to {updates.get('tailor_name', 'tailor')}."
+        updates["progress_note"] = f"Assigned to {updates.get('tailor_name') or order.get('tailor_name') or 'tailor'}."
     elif new_status == "Completed":
         updates["progress_percent"] = 100
 
     history = list(order.get("status_history") or [])
-    note_parts.append(f"Status set to {new_status}")
+    if status_changed:
+        note_parts.append(f"Status set to {new_status}")
     history.append(
         {
             "status": new_status,
@@ -1203,7 +1421,42 @@ def api_admin_update_order(order_id: str) -> tuple[Any, int]:
     )
     updates["status_history"] = history
 
+    already_counted = bool(order.get("completion_counted")) or (prev_status == "Completed")
+    if new_status == "Completed":
+        updates["completion_counted"] = True
+
     updated = repo.update_order(order_id, updates)
+    effective_tailor = new_tailor or prev_tailor
+    if new_status == "Completed" and not already_counted and effective_tailor:
+        repo.update_tailor(
+            effective_tailor["tailor_id"],
+            {"completed_orders": int(effective_tailor.get("completed_orders", 0)) + 1},
+        )
+    if updated:
+        notifier = get_notification_service()
+        if tailor_changed and new_tailor:
+            notifier.notify_order_assigned(
+                updated,
+                new_tailor,
+                prev_tailor=prev_tailor,
+                actor=actor,
+                notify_customer=not status_changed,
+            )
+        elif tailor_changed and prev_tailor:
+            notifier.notify_order_unassigned(
+                updated,
+                prev_tailor,
+                actor=actor,
+            )
+        if status_changed:
+            notifier.notify_order_status_changed(
+                updated,
+                prev_status=prev_status,
+                new_status=new_status,
+                actor=actor,
+                note=". ".join(note_parts),
+                tailor=effective_tailor,
+            )
     return jsonify({"message": f"Updated order {order_id}.", "order": updated}), 200
 
 
@@ -1218,10 +1471,14 @@ def api_admin_feedback() -> tuple[Any, int]:
 @api_role_required(ROLE_ADMIN)
 def api_admin_update_feedback(feedback_id: str) -> tuple[Any, int]:
     repo = get_repo()
-    if not repo.get_feedback_by_id(feedback_id):
+    existing_fb = repo.get_feedback_by_id(feedback_id)
+    if not existing_fb:
         return _json_error("Feedback entry not found.", 404)
     response_text = sanitize_text(str(_get_payload().get("admin_response") or ""), 500)
     updated = repo.update_feedback(feedback_id, {"admin_response": response_text})
+    if updated and response_text and response_text != existing_fb.get("admin_response", ""):
+        cust = repo.get_customer_by_id(updated.get("customer_id", "")) or {}
+        get_notification_service().notify_feedback_response(updated, cust.get("email", ""))
     return jsonify({"message": "Response saved to customer feedback.", "feedback": updated}), 200
 
 
@@ -1238,7 +1495,8 @@ def api_admin_escalations() -> tuple[Any, int]:
 @api_role_required(ROLE_ADMIN)
 def api_admin_update_escalation(escalation_id: str) -> tuple[Any, int]:
     repo = get_repo()
-    if not repo.get_escalation_by_id(escalation_id):
+    esc = repo.get_escalation_by_id(escalation_id)
+    if not esc:
         return _json_error("Escalation not found.", 404)
     data = _get_payload()
     new_status = sanitize_text(str(data.get("status") or ""), 30)
@@ -1250,6 +1508,13 @@ def api_admin_update_escalation(escalation_id: str) -> tuple[Any, int]:
         escalation_id,
         {"status": new_status, "priority": new_priority, "admin_notes": admin_notes},
     )
+    if updated and (
+        esc.get("status") != new_status
+        or esc.get("priority") != new_priority
+        or esc.get("admin_notes", "") != admin_notes
+    ):
+        cust = repo.get_customer_by_id(updated.get("customer_id", "")) or {}
+        get_notification_service().notify_escalation_updated(updated, cust.get("email", ""))
     return (
         jsonify(
             {

@@ -137,6 +137,9 @@ def measurements() -> object:
                 invalid_fields.append(field["label"])
 
         if invalid_fields:
+            groups: dict[str, list[dict]] = {}
+            for field in MEASUREMENT_FIELDS:
+                groups.setdefault(field["group"], []).append(field)
             flash(
                 "Please enter valid positive numbers for: " + ", ".join(invalid_fields),
                 "danger",
@@ -146,11 +149,12 @@ def measurements() -> object:
                     "customer/measurements.html",
                     customer=customer,
                     fields=MEASUREMENT_FIELDS,
+                    field_groups=groups,
                 ),
                 400,
             )
 
-        repo.update_customer(
+        updated = repo.update_customer(
             customer["customer_id"],
             {
                 "measurements": values,
@@ -159,6 +163,24 @@ def measurements() -> object:
                 "measurements_updated_at": date.today().isoformat(),
             },
         )
+        if updated:
+            active_orders = [
+                o
+                for o in repo.list_orders_by_customer(customer["customer_id"])
+                if o.get("status") not in {"Completed", "Cancelled"} and o.get("tailor_id")
+            ]
+            tailors_by_id = {}
+            for order in active_orders:
+                tid = order.get("tailor_id", "")
+                if tid and tid not in tailors_by_id:
+                    tailor = repo.get_tailor_by_id(tid)
+                    if tailor:
+                        tailors_by_id[tid] = tailor
+            get_notification_service().notify_measurements_updated(
+                updated,
+                active_orders=active_orders,
+                tailors_by_id=tailors_by_id,
+            )
         flash("Body measurements saved successfully.", "success")
         return redirect(url_for("customer.measurements"))
 
@@ -282,9 +304,12 @@ def book() -> object:
         saved = repo.save_order(order.to_dict())
 
         # Trigger SNS notification (mocked locally if SNS_ENABLED=false)
-        notif = get_notification_service().send_booking_confirmation(saved)
+        notif, _admin_notifs = get_notification_service().notify_booking_created(saved)
         if notif.get("status") == "sent":
-            flash(f"Booking {order_id} confirmed successfully! A confirmation email has been sent.", "success")
+            if notif.get("delivery_scope") == "direct_email":
+                flash(f"Booking {order_id} confirmed successfully! A confirmation email has been sent.", "success")
+            else:
+                flash(f"Booking {order_id} confirmed successfully! A booking notification alert has been queued.", "success")
         elif notif.get("status") == "simulated":
             flash(
                 f"Booking {order_id} created successfully! Your confirmation details are available in your account.",
@@ -346,6 +371,7 @@ def order_detail(order_id: str) -> str:
         ORDER_STAGES.index(order["status"]) if order.get("status") in ORDER_STAGES else -1
     )
     existing_feedback = repo.list_feedback_by_order(order_id)
+    can_modify = order.get("status") in {"Pending", "Confirmed", "Assigned"}
     return render_template(
         "customer/order_detail.html",
         customer=customer,
@@ -354,7 +380,146 @@ def order_detail(order_id: str) -> str:
         current_stage_idx=current_stage_idx,
         measurement_fields=MEASUREMENT_FIELDS,
         existing_feedback=existing_feedback,
+        can_modify=can_modify,
+        time_slots=TIME_SLOTS,
+        today_iso=date.today().isoformat(),
     )
+
+
+@customer_bp.route("/orders/<order_id>/update", methods=["POST"])
+@role_required(ROLE_CUSTOMER)
+def update_order(order_id: str) -> object:
+    repo = get_repo()
+    customer = _get_active_customer()
+    order = repo.get_order_by_id(order_id)
+    if not order or order.get("customer_id") != customer["customer_id"]:
+        abort(404)
+    if order.get("status") not in {"Pending", "Confirmed", "Assigned"}:
+        flash("This order can no longer be modified because work has already progressed.", "warning")
+        return redirect(url_for("customer.order_detail", order_id=order_id))
+
+    fabric_type = sanitize_text(request.form.get("fabric_type"), 80) or order.get("fabric_type", "Customer Provided")
+    fabric_source = sanitize_text(request.form.get("fabric_source"), 40) or order.get("fabric_source", "Customer's own fabric")
+    appointment_date_raw = (request.form.get("appointment_date") or "").strip()
+    appointment_slot = sanitize_text(request.form.get("appointment_slot"), 40) or order.get("appointment_slot", "")
+    pickup_date_raw = (request.form.get("pickup_date") or "").strip()
+    delivery_date_raw = (request.form.get("delivery_date") or "").strip()
+    pickup_address = sanitize_text(request.form.get("pickup_address"), 250)
+    special_instructions = sanitize_text(request.form.get("special_instructions"), 400)
+
+    appt_date = parse_iso_date(appointment_date_raw)
+    pickup_date = parse_iso_date(pickup_date_raw)
+    delivery_date = parse_iso_date(delivery_date_raw)
+    today = date.today()
+
+    errors: list[str] = []
+    if fabric_source not in {"Customer's own fabric", "Shop fabric"}:
+        errors.append("Please select a valid fabric arrangement.")
+    if not appt_date or appt_date < today:
+        errors.append("Appointment date must be today or a future date.")
+    if appointment_slot not in TIME_SLOTS:
+        errors.append("Please select a valid appointment time slot.")
+    if not pickup_date or pickup_date < today:
+        errors.append("Pickup date must be today or a future date.")
+    if not delivery_date or (pickup_date and delivery_date < pickup_date):
+        errors.append("Delivery date must be on or after the pickup date.")
+    if len(pickup_address) < 5:
+        errors.append("Please enter a valid pickup/delivery address.")
+
+    if errors:
+        for err in errors:
+            flash(err, "danger")
+        return redirect(url_for("customer.order_detail", order_id=order_id))
+
+    assert appt_date is not None and pickup_date is not None and delivery_date is not None
+    candidates = {
+        "fabric_type": ("Fabric type", fabric_type),
+        "fabric_source": ("Fabric arrangement", fabric_source),
+        "appointment_date": ("Appointment date", appt_date.isoformat()),
+        "appointment_slot": ("Appointment slot", appointment_slot),
+        "pickup_date": ("Pickup date", pickup_date.isoformat()),
+        "delivery_date": ("Delivery date", delivery_date.isoformat()),
+        "pickup_address": ("Pickup address", pickup_address),
+        "special_instructions": ("Special instructions", special_instructions),
+    }
+    updates: dict = {}
+    changes: list[str] = []
+    for key, (label, new_val) in candidates.items():
+        old_val = order.get(key, "")
+        if str(old_val) != str(new_val):
+            updates[key] = new_val
+            changes.append(f"{label}: '{old_val or 'Not set'}' -> '{new_val or 'Not set'}'")
+
+    if not updates:
+        flash("No changes were detected on your booking.", "info")
+        return redirect(url_for("customer.order_detail", order_id=order_id))
+
+    history = list(order.get("status_history") or [])
+    history.append(
+        {
+            "status": order.get("status", "Pending"),
+            "note": "Booking details updated: " + "; ".join(changes),
+            "updated_by": customer["full_name"],
+            "timestamp": utc_now_iso(),
+        }
+    )
+    updates["status_history"] = history
+    updated = repo.update_order(order_id, updates)
+    if updated:
+        tailor = repo.get_tailor_by_id(updated["tailor_id"]) if updated.get("tailor_id") else None
+        get_notification_service().notify_booking_updated(
+            updated,
+            changes=changes,
+            actor=customer["full_name"],
+            tailor=tailor,
+        )
+    flash(f"Booking {order_id} updated successfully.", "success")
+    return redirect(url_for("customer.order_detail", order_id=order_id))
+
+
+@customer_bp.route("/orders/<order_id>/cancel", methods=["POST"])
+@role_required(ROLE_CUSTOMER)
+def cancel_order(order_id: str) -> object:
+    repo = get_repo()
+    customer = _get_active_customer()
+    order = repo.get_order_by_id(order_id)
+    if not order or order.get("customer_id") != customer["customer_id"]:
+        abort(404)
+    if order.get("status") not in {"Pending", "Confirmed", "Assigned"}:
+        flash("Only pending, confirmed, or newly assigned bookings can be cancelled online.", "warning")
+        return redirect(url_for("customer.order_detail", order_id=order_id))
+
+    reason = sanitize_text(request.form.get("cancel_reason"), 250) or "Cancelled by customer."
+    prev_status = order.get("status", "Pending")
+    history = list(order.get("status_history") or [])
+    history.append(
+        {
+            "status": "Cancelled",
+            "note": f"Booking cancelled by customer. Reason: {reason}",
+            "updated_by": customer["full_name"],
+            "timestamp": utc_now_iso(),
+        }
+    )
+    updated = repo.update_order(
+        order_id,
+        {
+            "status": "Cancelled",
+            "progress_note": f"Booking cancelled. Reason: {reason}",
+            "status_history": history,
+        },
+    )
+    if updated:
+        tailor = repo.get_tailor_by_id(updated["tailor_id"]) if updated.get("tailor_id") else None
+        get_notification_service().notify_order_status_changed(
+            updated,
+            prev_status=prev_status,
+            new_status="Cancelled",
+            actor=customer["full_name"],
+            note=reason,
+            tailor=tailor,
+        )
+    flash(f"Booking {order_id} has been cancelled.", "info")
+    return redirect(url_for("customer.order_detail", order_id=order_id))
 
 
 @customer_bp.route("/feedback", methods=["GET", "POST"])
@@ -396,7 +561,8 @@ def feedback() -> object:
             rating=rating,
             comments=comments,
         )
-        repo.save_feedback(item.to_dict())
+        saved_fb = repo.save_feedback(item.to_dict())
+        get_notification_service().notify_feedback_submitted(saved_fb)
         flash("Thank you! Your feedback has been submitted.", "success")
         return redirect(url_for("customer.feedback"))
 
@@ -406,6 +572,7 @@ def feedback() -> object:
         customer=customer,
         orders=orders,
         feedback_list=feedback_list,
+        selected_order_id=sanitize_text(request.args.get("order_id"), 40),
     )
 
 
@@ -451,7 +618,8 @@ def complaints() -> object:
                 description=description,
                 status="Open",
             )
-            repo.save_escalation(esc.to_dict())
+            saved_esc = repo.save_escalation(esc.to_dict())
+            get_notification_service().notify_escalation_submitted(saved_esc)
             flash(
                 f"Complaint {esc.escalation_id} logged. Our admin team will review it shortly.",
                 "success",
@@ -466,4 +634,5 @@ def complaints() -> object:
         escalations=escalations,
         categories=ESCALATION_CATEGORIES,
         priorities=ESCALATION_PRIORITIES,
+        selected_order_id=sanitize_text(request.args.get("order_id"), 40),
     )

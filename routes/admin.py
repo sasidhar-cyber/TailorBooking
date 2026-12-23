@@ -17,6 +17,7 @@ from models.constants import (
 from models.entities import utc_now_iso
 from services.auth_service import current_user, role_required, sanitize_text
 from services.data_service import get_repo
+from services.notification_service import get_notification_service
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -106,22 +107,24 @@ def tailor_decision(tailor_id: str) -> object:
 
     action = (request.form.get("action") or "").strip().lower()
     if action == "approve":
-        repo.update_tailor(
+        updated_tailor = repo.update_tailor(
             tailor_id,
             {
                 "approval_status": APPROVAL_APPROVED,
                 "availability_status": "Available",
             },
         )
+        get_notification_service().notify_tailor_decision(updated_tailor or tailor, "approve")
         flash(f"Approved tailor profile for {tailor['full_name']}.", "success")
     elif action == "reject":
-        repo.update_tailor(
+        updated_tailor = repo.update_tailor(
             tailor_id,
             {
                 "approval_status": APPROVAL_REJECTED,
                 "availability_status": "Unavailable",
             },
         )
+        get_notification_service().notify_tailor_decision(updated_tailor or tailor, "reject")
         flash(f"Rejected tailor application for {tailor['full_name']}.", "warning")
     else:
         flash("Invalid action specified.", "danger")
@@ -198,6 +201,10 @@ def assign_order(order_id: str) -> object:
     admin_user = current_user()
     actor = admin_user["full_name"] if admin_user else "Administrator"
 
+    prev_status = order.get("status", "Pending")
+    prev_tailor_id = order.get("tailor_id", "")
+    prev_tailor = repo.get_tailor_by_id(prev_tailor_id) if prev_tailor_id else None
+    new_tailor = None
     updates: dict = {}
     note_parts: list[str] = []
 
@@ -206,28 +213,38 @@ def assign_order(order_id: str) -> object:
         if not tailor or tailor.get("approval_status") != APPROVAL_APPROVED:
             flash("Please choose an approved tailor.", "danger")
             return redirect(url_for("admin.orders"))
-        updates["tailor_id"] = tailor["tailor_id"]
-        updates["tailor_name"] = tailor["full_name"]
+        new_tailor = tailor
+        if tailor_id != prev_tailor_id:
+            updates["tailor_id"] = tailor["tailor_id"]
+            updates["tailor_name"] = tailor["full_name"]
+            note_parts.append(f"Assigned to {tailor['full_name']}")
         if new_status == "Pending":
             new_status = "Assigned"
-        note_parts.append(f"Assigned to {tailor['full_name']}")
-    elif new_status == "Pending":
+    elif new_status == "Pending" and prev_tailor_id:
         updates["tailor_id"] = ""
         updates["tailor_name"] = ""
+        note_parts.append("Unassigned tailor")
 
     if new_status not in ORDER_STATUSES:
         flash("Invalid order status.", "danger")
         return redirect(url_for("admin.orders"))
 
+    status_changed = new_status != prev_status
+    tailor_changed = "tailor_id" in updates
+    if not status_changed and not tailor_changed:
+        flash(f"No changes were made to order {order_id}.", "info")
+        return redirect(url_for("admin.orders"))
+
     updates["status"] = new_status
     if new_status == "Assigned" and int(order.get("progress_percent", 0)) < 20:
         updates["progress_percent"] = 20
-        updates["progress_note"] = f"Assigned to {updates.get('tailor_name', 'tailor')}."
+        updates["progress_note"] = f"Assigned to {updates.get('tailor_name') or order.get('tailor_name') or 'tailor'}."
     elif new_status == "Completed":
         updates["progress_percent"] = 100
 
     history = list(order.get("status_history") or [])
-    note_parts.append(f"Status set to {new_status}")
+    if status_changed:
+        note_parts.append(f"Status set to {new_status}")
     history.append(
         {
             "status": new_status,
@@ -238,7 +255,43 @@ def assign_order(order_id: str) -> object:
     )
     updates["status_history"] = history
 
-    repo.update_order(order_id, updates)
+    already_counted = bool(order.get("completion_counted")) or (prev_status == "Completed")
+    if new_status == "Completed":
+        updates["completion_counted"] = True
+
+    updated = repo.update_order(order_id, updates)
+    # Keep assigned tailor completed_orders consistent without double-counting
+    effective_tailor = new_tailor or prev_tailor
+    if new_status == "Completed" and not already_counted and effective_tailor:
+        repo.update_tailor(
+            effective_tailor["tailor_id"],
+            {"completed_orders": int(effective_tailor.get("completed_orders", 0)) + 1},
+        )
+    if updated:
+        notifier = get_notification_service()
+        if tailor_changed and new_tailor:
+            notifier.notify_order_assigned(
+                updated,
+                new_tailor,
+                prev_tailor=prev_tailor,
+                actor=actor,
+                notify_customer=not status_changed,
+            )
+        elif tailor_changed and prev_tailor:
+            notifier.notify_order_unassigned(
+                updated,
+                prev_tailor,
+                actor=actor,
+            )
+        if status_changed:
+            notifier.notify_order_status_changed(
+                updated,
+                prev_status=prev_status,
+                new_status=new_status,
+                actor=actor,
+                note=". ".join(note_parts),
+                tailor=effective_tailor,
+            )
     flash(f"Updated order {order_id}.", "success")
     return redirect(url_for("admin.orders"))
 
@@ -250,10 +303,14 @@ def feedback() -> object:
     if request.method == "POST":
         feedback_id = sanitize_text(request.form.get("feedback_id"), 40)
         response_text = sanitize_text(request.form.get("admin_response"), 500)
-        if not repo.get_feedback_by_id(feedback_id):
+        existing_fb = repo.get_feedback_by_id(feedback_id)
+        if not existing_fb:
             flash("Feedback entry not found.", "danger")
         else:
-            repo.update_feedback(feedback_id, {"admin_response": response_text})
+            updated_fb = repo.update_feedback(feedback_id, {"admin_response": response_text})
+            if updated_fb and response_text and response_text != existing_fb.get("admin_response", ""):
+                cust = repo.get_customer_by_id(updated_fb.get("customer_id", "")) or {}
+                get_notification_service().notify_feedback_response(updated_fb, cust.get("email", ""))
             flash("Response saved to customer feedback.", "success")
         return redirect(url_for("admin.feedback"))
 
@@ -277,7 +334,7 @@ def escalations() -> object:
         elif new_status not in ESCALATION_STATUSES or new_priority not in ESCALATION_PRIORITIES:
             flash("Invalid escalation status or priority.", "danger")
         else:
-            repo.update_escalation(
+            updated_esc = repo.update_escalation(
                 escalation_id,
                 {
                     "status": new_status,
@@ -285,6 +342,13 @@ def escalations() -> object:
                     "admin_notes": admin_notes,
                 },
             )
+            if updated_esc and (
+                esc.get("status") != new_status
+                or esc.get("priority") != new_priority
+                or esc.get("admin_notes", "") != admin_notes
+            ):
+                cust = repo.get_customer_by_id(updated_esc.get("customer_id", "")) or {}
+                get_notification_service().notify_escalation_updated(updated_esc, cust.get("email", ""))
             flash(f"Escalation {escalation_id} updated to {new_status}.", "success")
         return redirect(url_for("admin.escalations"))
 

@@ -43,6 +43,11 @@
           </div>
 
           <div class="mb-3">
+            <label class="form-label" for="tailor_delivery_date">Target delivery date</label>
+            <input type="date" class="form-control tabular" id="tailor_delivery_date" name="delivery_date" value="{{ order.delivery_date }}" min="{{ order.pickup_date or '' }}">
+          </div>
+
+          <div class="mb-3">
             <label class="form-label" for="progressNoteInput">Progress note</label>
             <textarea class="form-control" id="progressNoteInput" name="progress_note" rows="3" placeholder="Note the current stage or fitting remarks">{{ order.progress_note }}</textarea>
           </div>

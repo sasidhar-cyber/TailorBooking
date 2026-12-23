@@ -46,7 +46,11 @@ document.addEventListener("DOMContentLoaded", function () {
 
   function syncFabricSummary() {
     if (summaryFabric && fabricSelect) {
-      summaryFabric.textContent = fabricSelect.value || "Not selected";
+      if (fabricSource && fabricSource.value === "Shop fabric" && fabricSelect.value === "Customer Provided") {
+        summaryFabric.textContent = "To be chosen with shop";
+      } else {
+        summaryFabric.textContent = fabricSelect.value || "Not selected";
+      }
     }
     if (summaryFabricSource && fabricSource) {
       summaryFabricSource.textContent =

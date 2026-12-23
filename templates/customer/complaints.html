@@ -18,7 +18,7 @@
             <select class="form-select" id="esc_order" name="order_id">
               <option value="">General inquiry</option>
               {% for order in orders %}
-                <option value="{{ order.order_id }}">{{ order.order_id }} — {{ order.service_type }}</option>
+                <option value="{{ order.order_id }}" {% if selected_order_id == order.order_id %}selected{% endif %}>{{ order.order_id }} — {{ order.service_type }}</option>
               {% endfor %}
             </select>
           </div>

@@ -209,15 +209,16 @@ def test_customer_registration_measurements_booking_and_sns(app, client):
     assert b"36.0" in book_res.data  # measurement snapshot attached
 
     notif_log = app.extensions["notifications"].sent_log
-    assert len(notif_log) == 1
-    assert notif_log[0]["recipient"] == "neha.kapoor@example.com"
-    assert notif_log[0]["channel"] == "local_mock"
-    assert "Service Type:" in notif_log[0]["message"]
-    assert "Appointment Date:" in notif_log[0]["message"]
-    assert "Pickup Date:" in notif_log[0]["message"]
-    assert "Delivery Date:" in notif_log[0]["message"]
+    booking_notifs = [n for n in notif_log if n.get("event_type") == "BOOKING_CONFIRMED"]
+    assert len(booking_notifs) == 1
+    assert booking_notifs[0]["recipient"] == "neha.kapoor@example.com"
+    assert booking_notifs[0]["channel"] == "local_mock"
+    assert "Service Type:" in booking_notifs[0]["message"]
+    assert "Appointment Date:" in booking_notifs[0]["message"]
+    assert "Pickup Date:" in booking_notifs[0]["message"]
+    assert "Delivery Date:" in booking_notifs[0]["message"]
 
-    order_id = notif_log[0]["order_id"]
+    order_id = booking_notifs[0]["order_id"]
 
     # Submit feedback
     fb_res = client.post(

@@ -1368,18 +1368,6 @@ a {
   color: var(--ink);
 }
 
-.backend-tag {
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
-  border: 1px solid var(--rule);
-  padding: 0.25rem 0.55rem;
-  background: var(--ivory);
-}
-
-
 /* Booking fabric selection improvements */
 #fabric_type,
 #fabricSource {
