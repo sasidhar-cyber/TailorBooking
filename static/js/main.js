@@ -100,6 +100,38 @@ document.addEventListener("DOMContentLoaded", function () {
     syncServiceSummary();
   }
 
+  // Booking form: keep the fabric and quantity summary in sync.
+  const fabricTypeSelect = document.getElementById("fabric_type");
+  const fabricColorInput = document.getElementById("fabric_color");
+  const quantityInput = document.getElementById("garment_quantity");
+  const fabricSourceInputs = document.querySelectorAll('input[name="fabric_source"]');
+  const summaryFabricSource = document.getElementById("summaryFabricSource");
+  const summaryFabricType = document.getElementById("summaryFabricType");
+  const summaryQuantity = document.getElementById("summaryQuantity");
+
+  function syncFabricSummary() {
+    const selectedSource = document.querySelector('input[name="fabric_source"]:checked');
+    if (summaryFabricSource) {
+      summaryFabricSource.textContent = selectedSource
+        ? (selectedSource.value === "Atelier Collection" ? "Atelier collection" : "Customer provided")
+        : "Customer Provided";
+    }
+    if (summaryFabricType && fabricTypeSelect) {
+      const fabric = fabricTypeSelect.value || "Not selected";
+      const colour = fabricColorInput && fabricColorInput.value.trim();
+      summaryFabricType.textContent = colour ? fabric + " · " + colour : fabric;
+    }
+    if (summaryQuantity && quantityInput) {
+      summaryQuantity.textContent = quantityInput.value || "1";
+    }
+  }
+
+  if (fabricTypeSelect) fabricTypeSelect.addEventListener("change", syncFabricSummary);
+  if (fabricColorInput) fabricColorInput.addEventListener("input", syncFabricSummary);
+  if (quantityInput) quantityInput.addEventListener("input", syncFabricSummary);
+  fabricSourceInputs.forEach((input) => input.addEventListener("change", syncFabricSummary));
+  syncFabricSummary();
+
   // Tailor progress milestone presets
   const milestoneButtons = document.querySelectorAll("[data-progress-preset]");
   const progressSlider = document.getElementById("progressPercentInput");
