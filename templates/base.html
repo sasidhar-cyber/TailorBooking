@@ -105,9 +105,6 @@
             <li><a href="{{ url_for('auth.register') }}">Create Customer Account</a></li>
             <li><a href="{{ url_for('customer.book') }}">Schedule an Appointment</a></li>
           </ul>
-          <div class="small text-body-muted">
-            Storage: {{ data_backend | upper }} &middot; Notifications: {{ 'SNS' if sns_enabled else 'Local log' }}
-          </div>
         </div>
       </div>
       <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-2 pt-3 small">
