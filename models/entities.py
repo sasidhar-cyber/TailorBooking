@@ -109,6 +109,10 @@ class Order:
     service_category: str
     garment_description: str
     fabric_type: str = "Customer Provided"
+    fabric_source: str = "Customer Provided"
+    fabric_color: str = ""
+    garment_quantity: int = 1
+    design_preferences: str = ""
     appointment_date: str = ""
     appointment_slot: str = ""
     pickup_date: str = ""
