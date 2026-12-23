@@ -59,8 +59,16 @@
       <div class="sheet-body">
         <div class="detail-dl">
           <div>
-            <div class="detail-label">Fabric</div>
-            <div class="detail-value">{{ order.fabric_type }}</div>
+            <div class="detail-label">Fabric source</div>
+            <div class="detail-value">{{ order.fabric_source or "Customer Provided" }}</div>
+          </div>
+          <div>
+            <div class="detail-label">Fabric type / colour</div>
+            <div class="detail-value">{{ order.fabric_type }}{% if order.fabric_color %} · {{ order.fabric_color }}{% endif %}</div>
+          </div>
+          <div>
+            <div class="detail-label">Garment quantity</div>
+            <div class="detail-value">{{ order.garment_quantity or 1 }}</div>
           </div>
           <div>
             <div class="detail-label">Appointment</div>
@@ -75,6 +83,12 @@
             <div class="detail-label">Delivery Due</div>
             <div class="detail-value tabular">{{ order.delivery_date }}</div>
           </div>
+          {% if order.design_preferences %}
+          <div style="grid-column:1 / -1;">
+            <div class="detail-label">Design &amp; fitting preferences</div>
+            <div class="detail-value fw-normal">{{ order.design_preferences }}</div>
+          </div>
+          {% endif %}
           <div style="grid-column:1 / -1;">
             <div class="detail-label">Description</div>
             <div class="detail-value fw-normal">{{ order.garment_description }}</div>

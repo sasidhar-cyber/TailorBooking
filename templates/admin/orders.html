@@ -18,6 +18,7 @@
         <tr>
           <th>Order ID</th>
           <th>Customer &amp; Service</th>
+          <th>Fabric &amp; Qty</th>
           <th>Schedule</th>
           <th>Estimate</th>
           <th>Status</th>
@@ -34,6 +35,11 @@
           <td>
             <div class="fw-medium text-ink">{{ order.customer_name }}</div>
             <div class="small text-body-muted">{{ order.service_type }}</div>
+          </td>
+          <td class="small">
+            <div class="fw-medium text-ink">{{ order.fabric_type }}</div>
+            <div class="text-body-muted">{{ order.fabric_source or "Customer Provided" }} · Qty {{ order.garment_quantity or 1 }}</div>
+            {% if order.fabric_color %}<div class="text-body-muted">Colour: {{ order.fabric_color }}</div>{% endif %}
           </td>
           <td class="small tabular">
             <div><span class="text-body-muted">Appt:</span> {{ order.appointment_date }}</div>
@@ -60,7 +66,7 @@
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="6" class="text-center py-5 text-body-muted">No bookings match this status.</td></tr>
+        <tr><td colspan="7" class="text-center py-5 text-body-muted">No bookings match this status.</td></tr>
         {% endfor %}
       </tbody>
     </table>

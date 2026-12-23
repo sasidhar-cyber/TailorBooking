@@ -194,6 +194,10 @@ def test_customer_registration_measurements_booking_and_sns(app, client):
         data={
             "service_type": "Custom Dress Shirt",
             "fabric_type": "Linen",
+            "fabric_source": "Atelier Collection",
+            "fabric_color": "Powder blue",
+            "garment_quantity": "2",
+            "design_preferences": "Mandarin collar, slim fit, mother of pearl buttons",
             "garment_description": "Powder blue mandarin collar linen shirt",
             "appointment_date": (today + timedelta(days=1)).isoformat(),
             "appointment_slot": "11:00 AM - 01:00 PM",
@@ -218,6 +222,12 @@ def test_customer_registration_measurements_booking_and_sns(app, client):
     assert "Delivery Date:" in notif_log[0]["message"]
 
     order_id = notif_log[0]["order_id"]
+    saved_order = app.extensions["repository"].get_order_by_id(order_id)
+    assert saved_order["fabric_source"] == "Atelier Collection"
+    assert saved_order["fabric_type"] == "Linen"
+    assert saved_order["fabric_color"] == "Powder blue"
+    assert saved_order["garment_quantity"] == 2
+    assert saved_order["design_preferences"].startswith("Mandarin collar")
 
     # Submit feedback
     fb_res = client.post(

@@ -63,6 +63,22 @@ ESCALATION_PRIORITIES = ["Low", "Medium", "High", "Critical"]
 
 ESCALATION_STATUSES = ["Open", "In Review", "Escalated", "Resolved", "Closed"]
 
+# Fabric choices shown during customer booking. Availability is confirmed by the atelier.
+FABRIC_TYPES = [
+    "Cotton",
+    "Linen",
+    "Silk",
+    "Wool",
+    "Denim",
+    "Velvet",
+    "Satin",
+    "Chiffon",
+    "Georgette",
+    "Other / Discuss at fitting",
+]
+
+FABRIC_SOURCES = ["Customer Provided", "Atelier Collection"]
+
 # Service catalog with transparent pricing & typical turnaround days
 SERVICE_CATALOG = [
     {

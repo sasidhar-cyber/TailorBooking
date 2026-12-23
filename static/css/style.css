@@ -1378,3 +1378,22 @@ a {
   padding: 0.25rem 0.55rem;
   background: var(--ivory);
 }
+
+
+/* ---------------- Booking fabric source choices ---------------- */
+.fabric-source-option {
+  display: block;
+  height: 100%;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.fabric-source-option:has(input:checked) {
+  border-color: var(--bronze);
+  background: var(--bronze-tint);
+}
+.fabric-source-option .form-check-input {
+  vertical-align: middle;
+}

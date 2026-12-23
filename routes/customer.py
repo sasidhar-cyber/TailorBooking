@@ -10,6 +10,8 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 from models.constants import (
     ESCALATION_CATEGORIES,
     ESCALATION_PRIORITIES,
+    FABRIC_SOURCES,
+    FABRIC_TYPES,
     MEASUREMENT_FIELDS,
     ORDER_STAGES,
     ROLE_CUSTOMER,
@@ -189,7 +191,14 @@ def book() -> object:
     if request.method == "POST":
         service_type = sanitize_text(request.form.get("service_type"), 100)
         garment_description = sanitize_text(request.form.get("garment_description"), 400)
-        fabric_type = sanitize_text(request.form.get("fabric_type"), 80) or "Customer Provided"
+        fabric_type = sanitize_text(request.form.get("fabric_type"), 80) or "Other / Discuss at fitting"
+        fabric_source = sanitize_text(request.form.get("fabric_source"), 40) or "Customer Provided"
+        fabric_color = sanitize_text(request.form.get("fabric_color"), 60)
+        design_preferences = sanitize_text(request.form.get("design_preferences"), 500)
+        try:
+            garment_quantity = int(request.form.get("garment_quantity") or 1)
+        except (TypeError, ValueError):
+            garment_quantity = 0
         appointment_date_raw = (request.form.get("appointment_date") or "").strip()
         appointment_slot = sanitize_text(request.form.get("appointment_slot"), 40)
         pickup_date_raw = (request.form.get("pickup_date") or "").strip()
@@ -208,6 +217,12 @@ def book() -> object:
             errors.append("Please select a valid tailoring service.")
         if len(garment_description) < 5:
             errors.append("Please briefly describe the garment or alteration needed.")
+        if fabric_source not in FABRIC_SOURCES:
+            errors.append("Please select who will provide the fabric.")
+        if not fabric_type:
+            errors.append("Please select or describe a fabric type.")
+        if garment_quantity < 1 or garment_quantity > 20:
+            errors.append("Garment quantity must be between 1 and 20.")
         if not appt_date or appt_date < today:
             errors.append("Appointment date must be today or a future date.")
         if appointment_slot not in TIME_SLOTS:
@@ -227,6 +242,8 @@ def book() -> object:
                     "customer/book.html",
                     customer=customer,
                     services=SERVICE_CATALOG,
+                    fabric_types=FABRIC_TYPES,
+                    fabric_sources=FABRIC_SOURCES,
                     time_slots=TIME_SLOTS,
                     today_iso=today_iso,
                     default_pickup=pickup_date_raw or default_pickup,
@@ -251,6 +268,10 @@ def book() -> object:
             service_category=service["category"],
             garment_description=garment_description,
             fabric_type=fabric_type,
+            fabric_source=fabric_source,
+            fabric_color=fabric_color,
+            garment_quantity=garment_quantity,
+            design_preferences=design_preferences,
             appointment_date=appt_date.isoformat(),
             appointment_slot=appointment_slot,
             pickup_date=pickup_date.isoformat(),
@@ -298,6 +319,8 @@ def book() -> object:
         "customer/book.html",
         customer=customer,
         services=SERVICE_CATALOG,
+        fabric_types=FABRIC_TYPES,
+        fabric_sources=FABRIC_SOURCES,
         time_slots=TIME_SLOTS,
         today_iso=today_iso,
         default_pickup=default_pickup,
