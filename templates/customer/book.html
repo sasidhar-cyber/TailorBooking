@@ -50,9 +50,37 @@
         </div>
         <div class="sheet-body">
           <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label d-block">Who will provide the fabric? *</label>
+              <div class="row g-2">
+                {% for source in fabric_sources %}
+                <div class="col-md-6">
+                  <label class="fabric-source-option w-100">
+                    <input class="form-check-input me-2" type="radio" name="fabric_source" value="{{ source }}" {% if form_data.get('fabric_source', 'Customer Provided') == source %}checked{% endif %} required>
+                    <span class="fw-semibold">{{ 'I will bring my own fabric' if source == 'Customer Provided' else 'Choose from atelier collection' }}</span>
+                    <small class="d-block text-body-muted mt-1">{{ 'Bring the fabric at pickup or appointment.' if source == 'Customer Provided' else 'We will confirm available fabric options and any extra cost before proceeding.' }}</small>
+                  </label>
+                </div>
+                {% endfor %}
+              </div>
+            </div>
             <div class="col-md-6">
-              <label class="form-label" for="fabric_type">Fabric type</label>
-              <input type="text" class="form-control" id="fabric_type" name="fabric_type" value="{{ form_data.get('fabric_type', 'Customer Provided') }}" placeholder="e.g., Merino wool, linen, cotton">
+              <label class="form-label" for="fabric_type">Fabric type *</label>
+              <select class="form-select" id="fabric_type" name="fabric_type" required>
+                <option value="">Choose fabric</option>
+                {% for fabric in fabric_types %}
+                <option value="{{ fabric }}" {% if form_data.get('fabric_type', 'Other / Discuss at fitting') == fabric %}selected{% endif %}>{{ fabric }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="fabric_color">Preferred fabric colour</label>
+              <input type="text" class="form-control" id="fabric_color" name="fabric_color" value="{{ form_data.get('fabric_color', '') }}" placeholder="e.g. Navy blue, ivory, maroon">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="garment_quantity">Number of garments *</label>
+              <input type="number" class="form-control" id="garment_quantity" name="garment_quantity" min="1" max="20" value="{{ form_data.get('garment_quantity', 1) }}" required>
+              <small class="text-body-muted">You can book 1–20 garments in one order.</small>
             </div>
             <div class="col-md-6">
               <label class="form-label">Measurements attached</label>
@@ -63,11 +91,15 @@
             </div>
             <div class="col-12">
               <label class="form-label" for="garment_description">Garment or alteration description *</label>
-              <textarea class="form-control" id="garment_description" name="garment_description" rows="2" placeholder="Describe style preferences, lapel or collar details, or exact alteration needed" required>{{ form_data.get('garment_description', '') }}</textarea>
+              <textarea class="form-control" id="garment_description" name="garment_description" rows="2" placeholder="e.g. Two formal shirts with a slim fit and spread collar." required>{{ form_data.get('garment_description', '') }}</textarea>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="design_preferences">Design and fitting preferences</label>
+              <textarea class="form-control" id="design_preferences" name="design_preferences" rows="2" placeholder="Collar / neck style, sleeve length, fit, pockets, lining, buttons, pattern...">{{ form_data.get('design_preferences', '') }}</textarea>
             </div>
             <div class="col-12">
               <label class="form-label" for="special_instructions">Special instructions</label>
-              <input type="text" class="form-control" id="special_instructions" name="special_instructions" value="{{ form_data.get('special_instructions', '') }}" placeholder="Optional monogram, button preferences, or fit requests">
+              <input type="text" class="form-control" id="special_instructions" name="special_instructions" value="{{ form_data.get('special_instructions', '') }}" placeholder="Any other request for the tailor">
             </div>
           </div>
         </div>
@@ -115,6 +147,9 @@
         </div>
         <div class="sheet-body">
           <div class="d-grid gap-3 small mb-4">
+            <div class="d-flex justify-content-between gap-2"><span class="text-body-muted">Fabric source</span><span class="text-end" id="summaryFabricSource">Customer Provided</span></div>
+            <div class="d-flex justify-content-between gap-2"><span class="text-body-muted">Fabric / colour</span><span class="text-end" id="summaryFabricType">Not selected</span></div>
+            <div class="d-flex justify-content-between"><span class="text-body-muted">Quantity</span><span id="summaryQuantity">1</span></div>
             <div class="d-flex justify-content-between gap-2">
               <span class="text-body-muted">Service</span>
               <span class="fw-medium text-ink text-end" id="summaryServiceName">Select a service</span>
@@ -133,13 +168,7 @@
             </div>
           </div>
           <button type="submit" class="btn-ink w-100 mb-3">Confirm Booking</button>
-          <p class="small text-body-muted mb-0">
-            {% if sns_enabled %}
-              Confirmation sent via Amazon SNS to {{ customer.email }}.
-            {% else %}
-              Local mode: confirmation notification will be logged for {{ customer.email }}.
-            {% endif %}
-          </p>
+          <p class="small text-body-muted mb-0">Fabric from the atelier and any additional material charges are subject to availability and confirmation. The displayed estimate is for tailoring service only.</p>
         </div>
       </div>
     </div>
