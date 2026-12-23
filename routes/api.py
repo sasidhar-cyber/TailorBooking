@@ -24,6 +24,8 @@ from models.constants import (
     ESCALATION_CATEGORIES,
     ESCALATION_PRIORITIES,
     ESCALATION_STATUSES,
+    FABRIC_SOURCES,
+    FABRIC_TYPES,
     MEASUREMENT_FIELDS,
     ORDER_STAGES,
     ORDER_STATUSES,
@@ -152,6 +154,8 @@ def api_services() -> tuple[Any, int]:
         jsonify(
             {
                 "services": SERVICE_CATALOG,
+                "fabric_types": FABRIC_TYPES,
+                "fabric_sources": FABRIC_SOURCES,
                 "time_slots": TIME_SLOTS,
                 "measurement_fields": MEASUREMENT_FIELDS,
                 "specialties": TAILOR_SPECIALTIES,
@@ -600,7 +604,14 @@ def api_customer_orders() -> tuple[Any, int]:
     data = _get_payload()
     service_type = sanitize_text(str(data.get("service_type") or ""), 100)
     garment_description = sanitize_text(str(data.get("garment_description") or ""), 400)
-    fabric_type = sanitize_text(str(data.get("fabric_type") or ""), 80) or "Customer Provided"
+    fabric_type = sanitize_text(str(data.get("fabric_type") or ""), 80) or "Other / Discuss at fitting"
+    fabric_source = sanitize_text(str(data.get("fabric_source") or ""), 40) or "Customer Provided"
+    fabric_color = sanitize_text(str(data.get("fabric_color") or ""), 60)
+    design_preferences = sanitize_text(str(data.get("design_preferences") or ""), 500)
+    try:
+        garment_quantity = int(data.get("garment_quantity") or 1)
+    except (TypeError, ValueError):
+        garment_quantity = 0
     appointment_date_raw = str(data.get("appointment_date") or "").strip()
     appointment_slot = sanitize_text(str(data.get("appointment_slot") or ""), 40)
     pickup_date_raw = str(data.get("pickup_date") or "").strip()
@@ -619,6 +630,12 @@ def api_customer_orders() -> tuple[Any, int]:
         errors.append("Please select a valid tailoring service.")
     if len(garment_description) < 5:
         errors.append("Please briefly describe the garment or alteration needed.")
+    if fabric_source not in FABRIC_SOURCES:
+        errors.append("Please select who will provide the fabric.")
+    if not fabric_type:
+        errors.append("Please select or describe a fabric type.")
+    if garment_quantity < 1 or garment_quantity > 20:
+        errors.append("Garment quantity must be between 1 and 20.")
     if not appt_date or appt_date < today:
         errors.append("Appointment date must be today or a future date.")
     if appointment_slot not in TIME_SLOTS:
@@ -647,6 +664,10 @@ def api_customer_orders() -> tuple[Any, int]:
         service_category=service["category"],
         garment_description=garment_description,
         fabric_type=fabric_type,
+        fabric_source=fabric_source,
+        fabric_color=fabric_color,
+        garment_quantity=garment_quantity,
+        design_preferences=design_preferences,
         appointment_date=appt_date.isoformat(),
         appointment_slot=appointment_slot,
         pickup_date=pickup_date.isoformat(),
