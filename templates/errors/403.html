@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}403 — Access Restricted — {{ app_name }}{% endblock %}
+{% block content %}
+<section class="auth-page">
+  <div class="container">
+    <div class="mx-auto text-center auth-sheet" style="max-width:480px;">
+      <span class="section-kicker">Error 403</span>
+      <h1 class="editorial-heading mb-3">Access Restricted</h1>
+      <p class="text-body-muted small mb-4">Your current account role does not have permission to open this page.</p>
+      <div class="d-flex justify-content-center gap-2 flex-wrap">
+        {% if dashboard_url %}
+          <a href="{{ dashboard_url }}" class="btn-ink">Go to My Workspace</a>
+        {% endif %}
+        <a href="{{ url_for('main.index') }}" class="btn-outline-ink">Return Home</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

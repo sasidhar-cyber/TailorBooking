@@ -1,0 +1,56 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Assigned Orders — {{ app_name }}{% endblock %}
+{% block page_title %}Assigned Orders{% endblock %}
+{% block page_subtitle %}Review customer measurements and update stitching progress.{% endblock %}
+
+{% block dashboard_content %}
+<nav class="filter-tabs" aria-label="Filter assigned orders">
+  <a href="{{ url_for('tailor.orders') }}" class="filter-tab {% if not status_filter %}active{% endif %}">All</a>
+  {% for st in statuses %}
+    <a href="{{ url_for('tailor.orders', status=st) }}" class="filter-tab {% if status_filter == st %}active{% endif %}">{{ st }}</a>
+  {% endfor %}
+</nav>
+
+<div class="sheet">
+  <div class="table-responsive">
+    <table class="ledger-table">
+      <thead>
+        <tr>
+          <th>Order ID</th>
+          <th>Customer</th>
+          <th>Service</th>
+          <th>Pickup</th>
+          <th>Delivery Due</th>
+          <th>Progress</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for order in orders %}
+        <tr>
+          <td class="fw-semibold text-ink tabular">{{ order.order_id }}</td>
+          <td class="text-ink">{{ order.customer_name }}</td>
+          <td>
+            <div class="fw-medium text-ink">{{ order.service_type }}</div>
+            <div class="small text-body-muted">{{ order.fabric_type }}</div>
+          </td>
+          <td class="small tabular">{{ order.pickup_date }}</td>
+          <td class="small tabular fw-medium text-ink">{{ order.delivery_date }}</td>
+          <td style="min-width:100px;">
+            <div class="small text-body-muted tabular mb-1">{{ order.progress_percent }}%</div>
+            <div class="progress progress-line"><div class="progress-bar" style="width:{{ order.progress_percent }}%;"></div></div>
+          </td>
+          <td><span class="badge-status {{ order.status | status_badge }}">{{ order.status }}</span></td>
+          <td class="text-end">
+            <a href="{{ url_for('tailor.order_detail', order_id=order.order_id) }}" class="btn-outline-ink btn-compact">Manage</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center py-5 text-body-muted">No orders match this status.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,123 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Overview — {{ app_name }}{% endblock %}
+{% block page_title %}Welcome, {{ customer.full_name.split(' ')[0] }}{% endblock %}
+{% block page_subtitle %}Appointments, active orders, and your saved measurement profile.{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('customer.book') }}" class="btn-ink btn-compact">Book Service</a>
+{% endblock %}
+
+{% block dashboard_content %}
+<div class="metric-ledger">
+  <div class="metric-cell">
+    <div class="metric-label">Total Orders</div>
+    <div class="metric-value">{{ total_orders }}</div>
+  </div>
+  <div class="metric-cell">
+    <div class="metric-label">In Progress</div>
+    <div class="metric-value">{{ active_order_count }}</div>
+  </div>
+  <div class="metric-cell">
+    <div class="metric-label">Completed</div>
+    <div class="metric-value">{{ completed_order_count }}</div>
+  </div>
+  <div class="metric-cell">
+    <div class="metric-label">Open Complaints</div>
+    <div class="metric-value">{{ open_escalation_count }}</div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h2 class="sheet-title">Recent Orders</h2>
+        <a href="{{ url_for('customer.orders') }}" class="link-subtle">View all orders &rarr;</a>
+      </div>
+      <div class="table-responsive">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th>Order</th>
+              <th>Service</th>
+              <th>Appointment</th>
+              <th>Delivery</th>
+              <th>Progress</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for order in orders %}
+            <tr>
+              <td class="fw-semibold text-ink tabular">{{ order.order_id }}</td>
+              <td>
+                <div class="text-ink fw-medium">{{ order.service_type }}</div>
+                <div class="small text-body-muted">{{ order.tailor_name or 'Awaiting tailor' }}</div>
+              </td>
+              <td class="small tabular">{{ order.appointment_date or '—' }}</td>
+              <td class="small tabular">{{ order.delivery_date or '—' }}</td>
+              <td style="min-width:100px;">
+                <div class="small text-body-muted tabular mb-1">{{ order.progress_percent }}%</div>
+                <div class="progress progress-line"><div class="progress-bar" style="width:{{ order.progress_percent }}%;"></div></div>
+              </td>
+              <td><span class="badge-status {{ order.status | status_badge }}">{{ order.status }}</span></td>
+              <td class="text-end">
+                <a href="{{ url_for('customer.order_detail', order_id=order.order_id) }}" class="link-subtle">Track</a>
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="7" class="text-center py-5 text-body-muted">
+                No orders yet. <a href="{{ url_for('customer.book') }}" class="link-underline">Schedule your first appointment</a>.
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4 d-grid gap-4 align-content-start">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h3 class="sheet-title">Measurement Profile</h3>
+        <span class="small fw-semibold text-ink tabular">{{ measurement_completeness }}%</span>
+      </div>
+      <div class="sheet-body">
+        <div class="progress progress-line mb-3">
+          <div class="progress-bar" style="width:{{ measurement_completeness }}%;"></div>
+        </div>
+        <p class="small text-body-muted mb-3">
+          {% if customer.measurements_updated_at %}
+            Last updated {{ customer.measurements_updated_at }} ({{ customer.measurement_unit }}). Attached automatically to new bookings.
+          {% else %}
+            Add your measurements once so tailors have accurate specifications for future orders.
+          {% endif %}
+        </p>
+        <a href="{{ url_for('customer.measurements') }}" class="btn-outline-ink btn-compact w-100">Update Measurements</a>
+      </div>
+    </div>
+
+    <div class="sheet">
+      <div class="sheet-header">
+        <h3 class="sheet-title">Account Actions</h3>
+      </div>
+      <div class="sheet-body p-0">
+        <a href="{{ url_for('customer.book') }}" class="d-flex justify-content-between align-items-center px-3 py-3 rule-bottom text-decoration-none small text-ink">
+          <span>Book stitching or alteration</span><span class="text-body-muted">&rarr;</span>
+        </a>
+        <a href="{{ url_for('customer.profile') }}" class="d-flex justify-content-between align-items-center px-3 py-3 rule-bottom text-decoration-none small text-ink">
+          <span>Edit contact &amp; pickup address</span><span class="text-body-muted">&rarr;</span>
+        </a>
+        <a href="{{ url_for('customer.feedback') }}" class="d-flex justify-content-between align-items-center px-3 py-3 rule-bottom text-decoration-none small text-ink">
+          <span>Order feedback ({{ feedback_count }})</span><span class="text-body-muted">&rarr;</span>
+        </a>
+        <a href="{{ url_for('customer.complaints') }}" class="d-flex justify-content-between align-items-center px-3 py-3 text-decoration-none small text-ink">
+          <span>Raise a complaint</span><span class="text-body-muted">&rarr;</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

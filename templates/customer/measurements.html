@@ -1,0 +1,85 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Measurements — {{ app_name }}{% endblock %}
+{% block page_title %}Body Measurements{% endblock %}
+{% block page_subtitle %}Saved measurements are copied to each new booking for consistent sizing.{% endblock %}
+
+{% block dashboard_content %}
+<form method="POST" action="{{ url_for('customer.measurements') }}" data-api-form="measurements" data-api-endpoint="/customer/measurements" data-api-method="PUT" data-api-reload="true" data-api-loading="Saving measurements...">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <div class="sheet mb-4">
+    <div class="sheet-body py-3">
+      <div class="row align-items-center g-3">
+        <div class="col-md-6 d-flex align-items-center gap-4">
+          <span class="detail-label mb-0">Unit</span>
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="radio" name="measurement_unit" id="unitInches" value="inches" {% if (customer.measurement_unit or 'inches') == 'inches' %}checked{% endif %}>
+            <label class="form-check-label small" for="unitInches">Inches (in)</label>
+          </div>
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="radio" name="measurement_unit" id="unitCm" value="cm" {% if customer.measurement_unit == 'cm' %}checked{% endif %}>
+            <label class="form-check-label small" for="unitCm">Centimetres (cm)</label>
+          </div>
+        </div>
+        <div class="col-md-6 text-md-end small text-body-muted tabular">
+          {% if customer.measurements_updated_at %}
+            Last updated {{ customer.measurements_updated_at }}
+          {% else %}
+            No measurements saved yet
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="d-grid gap-4">
+    {% set groups = field_groups if field_groups is defined else {} %}
+    {% if not groups %}
+      <div class="sheet">
+        <div class="sheet-body">
+          <div class="row g-3">
+            {% for field in fields %}
+            <div class="col-sm-6 col-lg-3">
+              <label class="form-label" for="m_{{ field.key }}">{{ field.label }}</label>
+              <input type="number" step="0.1" min="0" max="250" class="form-control tabular" id="m_{{ field.key }}" name="{{ field.key }}" value="{{ customer.measurements.get(field.key, '') }}" placeholder="{{ field.placeholder }}">
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    {% else %}
+      {% for group_name, group_fields in groups.items() %}
+      <div class="sheet">
+        <div class="sheet-header">
+          <h2 class="sheet-title">{{ group_name }}</h2>
+          <span class="small text-body-muted">{{ group_fields | length }} measurements</span>
+        </div>
+        <div class="sheet-body">
+          <div class="row g-3">
+            {% for field in group_fields %}
+            <div class="col-sm-6 col-lg-3">
+              <label class="form-label" for="m_{{ field.key }}">{{ field.label }}</label>
+              <input type="number" step="0.1" min="0" max="250" class="form-control tabular" id="m_{{ field.key }}" name="{{ field.key }}" value="{{ customer.measurements.get(field.key, '') }}" placeholder="{{ field.placeholder }}">
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    {% endif %}
+
+    <div class="sheet">
+      <div class="sheet-header">
+        <h2 class="sheet-title">Fit Preferences &amp; Notes</h2>
+      </div>
+      <div class="sheet-body">
+        <label class="form-label" for="measurement_notes">Notes for your tailor</label>
+        <textarea class="form-control" id="measurement_notes" name="measurement_notes" rows="3" placeholder="e.g., Slightly tapered trouser leg, relaxed shoulder room, concealed zipper on blouses...">{{ customer.measurement_notes or '' }}</textarea>
+        <div class="d-flex justify-content-end mt-4 pt-3 rule-top">
+          <button type="submit" class="btn-ink">Save Measurements</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</form>
+{% endblock %}

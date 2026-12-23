@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Sign In — {{ app_name }}{% endblock %}
+
+{% block content %}
+<section class="auth-page">
+  <div class="container">
+    <div class="row justify-content-center">
+      <div class="col-md-8 col-lg-5">
+        <div class="auth-sheet">
+          <div class="text-center mb-4">
+            <span class="section-kicker">Account Access</span>
+            <h1 class="font-serif h2 fw-semibold text-ink mb-1">Sign in</h1>
+            <p class="small text-body-muted mb-0">Choose your portal and enter your email and password.</p>
+          </div>
+
+          <form method="POST" action="{{ url_for('auth.login', next=request.args.get('next')) }}" data-api-form="login" data-api-endpoint="/auth/login" data-api-method="POST" data-api-redirect="true" data-api-loading="Signing in..." novalidate>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" id="loginRoleInput" name="role" value="{{ selected_role or 'customer' }}">
+
+            <div class="role-underline-tabs" role="group" aria-label="Role selector">
+              <button type="button" class="role-tab-btn {% if (selected_role or 'customer') == 'customer' %}active{% endif %}" data-role-option="customer">Customer</button>
+              <button type="button" class="role-tab-btn {% if selected_role == 'tailor' %}active{% endif %}" data-role-option="tailor">Tailor</button>
+              <button type="button" class="role-tab-btn {% if selected_role == 'admin' %}active{% endif %}" data-role-option="admin">Administrator</button>
+            </div>
+
+            <div class="mb-3">
+              <label for="emailInput" class="form-label">Email address</label>
+              <input type="email" class="form-control" id="emailInput" name="email" value="{{ email or '' }}" placeholder="name@example.com" required autocomplete="email">
+            </div>
+
+            <div class="mb-4">
+              <label for="passwordInput" class="form-label">Password</label>
+              <input type="password" class="form-control" id="passwordInput" name="password" placeholder="Enter password" required autocomplete="current-password">
+            </div>
+
+            <button type="submit" class="btn-ink w-100">Sign In</button>
+          </form>
+
+          {% if is_dev %}
+          <div class="mt-4 pt-3 rule-top small text-body-muted">
+            Local development mode: demo account passwords are stored in your local <code>.env</code> file and are never displayed in the browser.
+          </div>
+          {% endif %}
+
+          <div class="text-center mt-4 pt-3 rule-top small text-body-muted">
+            New customer? <a href="{{ url_for('auth.register') }}" class="link-subtle">Create an account</a>
+            <span class="mx-2">&middot;</span>
+            <a href="{{ url_for('auth.register_tailor') }}" class="link-subtle">Apply as tailor</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,97 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Tailor Workbench — {{ app_name }}{% endblock %}
+{% block page_title %}Tailor Workbench{% endblock %}
+{% block page_subtitle %}{{ tailor.specialty }} &middot; {{ tailor.experience_years }} years experience{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('tailor.schedule') }}" class="btn-outline-ink btn-compact">Schedule</a>
+{% endblock %}
+
+{% block dashboard_content %}
+<div class="metric-ledger">
+  <div class="metric-cell">
+    <div class="metric-label">Active Assigned</div>
+    <div class="metric-value">{{ active_count }}</div>
+  </div>
+  <div class="metric-cell">
+    <div class="metric-label">In Progress</div>
+    <div class="metric-value">{{ in_progress_count }}</div>
+  </div>
+  <div class="metric-cell">
+    <div class="metric-label">Ready for Delivery</div>
+    <div class="metric-value">{{ ready_count }}</div>
+  </div>
+  <div class="metric-cell">
+    <div class="metric-label">Completed</div>
+    <div class="metric-value">{{ tailor.completed_orders }}</div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h2 class="sheet-title">Assigned Orders</h2>
+        <a href="{{ url_for('tailor.orders') }}" class="link-subtle">All orders ({{ total_assigned }}) &rarr;</a>
+      </div>
+      <div class="table-responsive">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th>Order ID</th>
+              <th>Customer</th>
+              <th>Service</th>
+              <th>Delivery Due</th>
+              <th>Progress</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for order in orders %}
+            <tr>
+              <td class="fw-semibold text-ink tabular">{{ order.order_id }}</td>
+              <td class="small text-ink">{{ order.customer_name }}</td>
+              <td class="small">{{ order.service_type }}</td>
+              <td class="small tabular fw-medium text-ink">{{ order.delivery_date }}</td>
+              <td style="min-width:100px;">
+                <div class="small text-body-muted tabular mb-1">{{ order.progress_percent }}%</div>
+                <div class="progress progress-line"><div class="progress-bar" style="width:{{ order.progress_percent }}%;"></div></div>
+              </td>
+              <td><span class="badge-status {{ order.status | status_badge }}">{{ order.status }}</span></td>
+              <td class="text-end">
+                <a href="{{ url_for('tailor.order_detail', order_id=order.order_id) }}" class="link-subtle">Open</a>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="text-center py-5 text-body-muted">No active orders assigned right now.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h2 class="sheet-title">Upcoming Pickups</h2>
+        <a href="{{ url_for('tailor.schedule') }}" class="link-subtle">Full schedule</a>
+      </div>
+      <div class="sheet-body p-0">
+        {% for order in upcoming_pickups %}
+        <div class="px-3 py-3 {% if not loop.last %}rule-bottom{% endif %}">
+          <div class="d-flex justify-content-between small mb-1">
+            <strong class="text-ink tabular">{{ order.order_id }}</strong>
+            <span class="text-bronze fw-medium tabular">{{ order.pickup_date }}</span>
+          </div>
+          <div class="small text-ink">{{ order.customer_name }}</div>
+          <div class="small text-body-muted">{{ order.service_type }}</div>
+        </div>
+        {% else %}
+        <div class="p-4 small text-body-muted">No upcoming pickups scheduled.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}404 — Page Not Found — {{ app_name }}{% endblock %}
+{% block content %}
+<section class="auth-page">
+  <div class="container">
+    <div class="mx-auto text-center auth-sheet" style="max-width:480px;">
+      <span class="section-kicker">Error 404</span>
+      <h1 class="editorial-heading mb-3">Page Not Found</h1>
+      <p class="text-body-muted small mb-4">The page or order record you were looking for could not be found.</p>
+      <a href="{{ url_for('main.index') }}" class="btn-ink">Return Home</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

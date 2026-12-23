@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="api-base-url" content="{{ api_base_url }}">
+  <title>{% block title %}{{ app_name }} — Bespoke Tailoring &amp; Appointments{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/logo-mark.svg') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+  {% block head_extra %}{% endblock %}
+</head>
+<body class="d-flex flex-column min-vh-100">
+  <header class="site-header">
+    <nav class="navbar navbar-expand-lg">
+      <div class="container">
+        <a class="brand-wordmark" href="{{ url_for('main.index') }}">
+          <img src="{{ url_for('static', filename='images/logo-mark.svg') }}" alt="TailorBooking mark" width="28" height="28">
+          <span class="brand-wordmark-text">Tailor<span>Booking</span></span>
+        </a>
+        <button class="navbar-toggler navbar-toggler-editorial d-lg-none" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar" aria-controls="mainNavbar" aria-expanded="false" aria-label="Toggle navigation">
+          <span class="small fw-medium">Menu</span>
+        </button>
+        <div class="collapse navbar-collapse" id="mainNavbar">
+          <ul class="navbar-nav mx-auto mb-2 mb-lg-0">
+            <li class="nav-item"><a class="nav-link" href="{{ url_for('main.index') }}#services">Services</a></li>
+            <li class="nav-item"><a class="nav-link" href="{{ url_for('main.index') }}#process">How It Works</a></li>
+            <li class="nav-item"><a class="nav-link" href="{{ url_for('main.index') }}#craft">Craftsmanship</a></li>
+            <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.register_tailor') }}">For Tailors</a></li>
+          </ul>
+          <div class="d-flex align-items-center gap-3 mt-2 mt-lg-0">
+            {% if active_user %}
+              <a href="{{ dashboard_url }}" class="link-subtle">Dashboard</a>
+              <form method="POST" action="{{ url_for('auth.logout') }}" class="d-inline" data-api-form="logout" data-api-endpoint="/auth/logout" data-api-method="POST" data-api-redirect="true" data-api-loading="Signing out...">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn-outline-ink btn-compact">Sign Out</button>
+              </form>
+            {% else %}
+              <a href="{{ url_for('auth.login') }}" class="link-subtle">Sign In</a>
+              <a href="{{ url_for('auth.register') }}" class="btn-ink btn-compact">Book an Appointment</a>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="container mt-3">
+        {% for category, message in messages %}
+          <div class="alert alert-editorial alert-{{ category }} alert-dismissible fade show {% if category in ['success', 'info'] %}auto-dismiss{% endif %}" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <main class="flex-grow-1">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer mt-auto">
+    <div class="container">
+      <div class="row g-4 pb-4 rule-bottom">
+        <div class="col-lg-5 pe-lg-5">
+          <div class="brand-wordmark mb-3">
+            <img src="{{ url_for('static', filename='images/logo-mark.svg') }}" alt="TailorBooking" width="26" height="26">
+            <span class="brand-wordmark-text">Tailor<span>Booking</span></span>
+          </div>
+          <p class="mb-3" style="max-width:42ch;">
+            An appointment, measurement, and order management platform for custom stitching and garment alterations — coordinating customers, tailors, and studio operations cleanly.
+          </p>
+          <div class="small">
+            Inquiries: <a href="mailto:support@tailorbooking.local">support@tailorbooking.local</a>
+          </div>
+        </div>
+        <div class="col-6 col-md-4 col-lg-2">
+          <h6>Services</h6>
+          <ul class="list-unstyled d-grid gap-2 mb-0">
+            <li><a href="{{ url_for('main.index') }}#services">Bespoke Stitching</a></li>
+            <li><a href="{{ url_for('main.index') }}#services">Alterations</a></li>
+            <li><a href="{{ url_for('main.index') }}#process">Booking Process</a></li>
+            <li><a href="{{ url_for('main.index') }}#craft">Measurements</a></li>
+          </ul>
+        </div>
+        <div class="col-6 col-md-4 col-lg-2">
+          <h6>Portals</h6>
+          <ul class="list-unstyled d-grid gap-2 mb-0">
+            <li><a href="{{ url_for('auth.login', role='customer') }}">Customer Sign In</a></li>
+            <li><a href="{{ url_for('auth.login', role='tailor') }}">Tailor Workbench</a></li>
+            <li><a href="{{ url_for('auth.login', role='admin') }}">Administration</a></li>
+            <li><a href="{{ url_for('auth.register_tailor') }}">Apply as Tailor</a></li>
+          </ul>
+        </div>
+        <div class="col-md-4 col-lg-3">
+          <h6>Account</h6>
+          <ul class="list-unstyled d-grid gap-2 mb-3">
+            <li><a href="{{ url_for('auth.register') }}">Create Customer Account</a></li>
+            <li><a href="{{ url_for('customer.book') }}">Schedule an Appointment</a></li>
+          </ul>
+          <div class="small text-body-muted">
+            Storage: {{ data_backend | upper }} &middot; Notifications: {{ 'SNS' if sns_enabled else 'Local log' }}
+          </div>
+        </div>
+      </div>
+      <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-2 pt-3 small">
+        <span>&copy; 2026 TailorBooking</span>
+        <span>Tailoring Appointment, Order &amp; Delivery Scheduling</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="{{ url_for('static', filename='js/api-config.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/api-client.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,147 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Order {{ order.order_id }} — {{ app_name }}{% endblock %}
+{% block page_title %}Order {{ order.order_id }}{% endblock %}
+{% block page_subtitle %}{{ order.customer_name }} &middot; {{ order.service_type }}{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('tailor.orders') }}" class="btn-outline-ink btn-compact">&larr; Assigned Orders</a>
+{% endblock %}
+
+{% block dashboard_content %}
+<div class="row g-4">
+  <div class="col-lg-7 d-grid gap-4 align-content-start">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h2 class="sheet-title">Update Work Progress</h2>
+        <span class="badge-status {{ order.status | status_badge }}">{{ order.status }}</span>
+      </div>
+      <div class="sheet-body">
+        <form method="POST" action="{{ url_for('tailor.order_detail', order_id=order.order_id) }}" data-api-form="tailor-order-update" data-api-endpoint="/tailor/orders/{{ order.order_id }}" data-api-method="PATCH" data-api-reload="true" data-api-loading="Saving update...">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+          <div class="mb-3">
+            <label class="form-label" for="tailor_status">Order status</label>
+            <select class="form-select" id="tailor_status" name="status" required>
+              {% for st in allowed_statuses %}
+                <option value="{{ st }}" {% if order.status == st %}selected{% endif %}>{{ st }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="mb-3">
+            <div class="d-flex justify-content-between align-items-baseline">
+              <label class="form-label mb-1" for="progressPercentInput">Completion percentage</label>
+              <strong class="text-ink tabular" id="progressPercentLabel">{{ order.progress_percent }}%</strong>
+            </div>
+            <input type="range" class="form-range" min="0" max="100" step="5" id="progressPercentInput" name="progress_percent" value="{{ order.progress_percent }}">
+            <div class="d-flex flex-wrap gap-1 mt-2">
+              {% for step in progress_steps %}
+                <button type="button" class="milestone-btn" data-progress-preset="{{ step.percent }}" data-progress-label="{{ step.label }}">
+                  {{ step.percent }}% &middot; {{ step.label.split(' ')[0] }}
+                </button>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label" for="progressNoteInput">Progress note</label>
+            <textarea class="form-control" id="progressNoteInput" name="progress_note" rows="3" placeholder="Note the current stage or fitting remarks">{{ order.progress_note }}</textarea>
+          </div>
+
+          <button type="submit" class="btn-ink">Save Progress Update</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="sheet">
+      <div class="sheet-header">
+        <h3 class="sheet-title">Garment &amp; Delivery Details</h3>
+      </div>
+      <div class="sheet-body">
+        <div class="detail-dl">
+          <div>
+            <div class="detail-label">Fabric</div>
+            <div class="detail-value">{{ order.fabric_type }}</div>
+          </div>
+          <div>
+            <div class="detail-label">Appointment</div>
+            <div class="detail-value tabular">{{ order.appointment_date }}</div>
+            <div class="small text-body-muted">{{ order.appointment_slot }}</div>
+          </div>
+          <div>
+            <div class="detail-label">Pickup Date</div>
+            <div class="detail-value tabular">{{ order.pickup_date }}</div>
+          </div>
+          <div>
+            <div class="detail-label">Delivery Due</div>
+            <div class="detail-value tabular">{{ order.delivery_date }}</div>
+          </div>
+          <div style="grid-column:1 / -1;">
+            <div class="detail-label">Description</div>
+            <div class="detail-value fw-normal">{{ order.garment_description }}</div>
+          </div>
+          {% if order.special_instructions %}
+          <div style="grid-column:1 / -1;">
+            <div class="detail-label">Special Instructions</div>
+            <div class="p-3 mt-1 small text-ink" style="background:var(--bronze-tint);border-left:2px solid var(--bronze);">{{ order.special_instructions }}</div>
+          </div>
+          {% endif %}
+          <div style="grid-column:1 / -1;">
+            <div class="detail-label">Customer Contact &amp; Address</div>
+            <div class="detail-value fw-normal">{{ customer.phone or '—' }} &middot; {{ order.pickup_address }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5 d-grid gap-4 align-content-start">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h3 class="sheet-title">Customer Measurements</h3>
+        <span class="small text-body-muted">{{ customer.measurement_unit or 'inches' }}</span>
+      </div>
+      <div class="sheet-body p-0">
+        {% if measurements %}
+        <table class="ledger-table">
+          <tbody>
+            {% for field in measurement_fields %}
+              {% if measurements.get(field.key) %}
+              <tr>
+                <td class="text-body-muted py-2">{{ field.label }}</td>
+                <td class="text-end fw-semibold text-ink tabular py-2">{{ measurements.get(field.key) }} {{ customer.measurement_unit or 'in' }}</td>
+              </tr>
+              {% endif %}
+            {% endfor %}
+          </tbody>
+        </table>
+        {% if customer.measurement_notes %}
+        <div class="p-3 rule-top small" style="background:var(--linen-soft);">
+          <div class="detail-label">Fit Notes</div>
+          <div>{{ customer.measurement_notes }}</div>
+        </div>
+        {% endif %}
+        {% else %}
+        <div class="p-4 small text-body-muted">No measurements saved for this customer yet.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="sheet">
+      <div class="sheet-header">
+        <h3 class="sheet-title">Activity Log</h3>
+      </div>
+      <div class="sheet-body p-0">
+        {% for entry in order.status_history | reverse %}
+        <div class="px-3 py-3 {% if not loop.last %}rule-bottom{% endif %} small">
+          <div class="d-flex justify-content-between gap-2">
+            <strong class="text-ink">{{ entry.status }}</strong>
+            <span class="text-body-muted tabular">{{ entry.timestamp | short_dt }}</span>
+          </div>
+          <div class="text-body-muted mt-1">{{ entry.note }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

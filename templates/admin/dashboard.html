@@ -1,0 +1,121 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Admin Overview — {{ app_name }}{% endblock %}
+{% block page_title %}Operations Overview{% endblock %}
+{% block page_subtitle %}Bookings, tailor approvals, customer accounts, and escalations.{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('admin.orders') }}" class="btn-ink btn-compact">Manage Orders</a>
+{% endblock %}
+
+{% block dashboard_content %}
+<div class="metric-ledger">
+  <div class="metric-cell">
+    <div class="metric-label">Customers</div>
+    <div class="metric-value">{{ customer_count }}</div>
+  </div>
+  <div class="metric-cell">
+    <div class="metric-label">Approved Tailors</div>
+    <div class="metric-value">{{ approved_tailor_count }}</div>
+    <div class="metric-note">{{ pending_tailor_count }} pending review</div>
+  </div>
+  <div class="metric-cell">
+    <div class="metric-label">Total Bookings</div>
+    <div class="metric-value">{{ total_orders }}</div>
+    <div class="metric-note">{{ pending_order_count }} awaiting assignment</div>
+  </div>
+  <div class="metric-cell">
+    <div class="metric-label">Order Value</div>
+    <div class="metric-value">{{ revenue_total | inr }}</div>
+    <div class="metric-note">{{ open_escalation_count }} open escalations &middot; {{ avg_rating }} avg rating</div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h2 class="sheet-title">Recent Bookings</h2>
+        <a href="{{ url_for('admin.orders') }}" class="link-subtle">Manage all &rarr;</a>
+      </div>
+      <div class="table-responsive">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th>Order ID</th>
+              <th>Customer</th>
+              <th>Service</th>
+              <th>Tailor</th>
+              <th>Estimate</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for order in recent_orders %}
+            <tr>
+              <td class="fw-semibold text-ink tabular">{{ order.order_id }}</td>
+              <td class="small">{{ order.customer_name }}</td>
+              <td class="small">{{ order.service_type }}</td>
+              <td class="small">{{ order.tailor_name or 'Unassigned' }}</td>
+              <td class="small fw-medium text-ink tabular">{{ order.estimated_price | inr }}</td>
+              <td><span class="badge-status {{ order.status | status_badge }}">{{ order.status }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="text-center py-4 text-body-muted">No bookings recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4 d-grid gap-4 align-content-start">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h3 class="sheet-title">Pending Tailor Approvals</h3>
+        <a href="{{ url_for('admin.tailors', status='pending') }}" class="link-subtle">Review</a>
+      </div>
+      <div class="sheet-body p-0">
+        {% for t in pending_tailors %}
+        <div class="p-3 {% if not loop.last %}rule-bottom{% endif %}">
+          <div class="fw-medium text-ink small">{{ t.full_name }}</div>
+          <div class="text-body-muted mb-2" style="font-size:0.78rem;">{{ t.specialty }} &middot; {{ t.experience_years }} yrs</div>
+          <div class="d-flex gap-2">
+            <form method="POST" action="{{ url_for('admin.tailor_decision', tailor_id=t.tailor_id) }}" class="flex-fill" data-api-form="tailor-decision" data-api-endpoint="/admin/tailors/{{ t.tailor_id }}/decision" data-api-method="POST" data-api-reload="true" data-api-loading="Approving...">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="action" value="approve">
+              <button type="submit" class="btn-ink btn-compact w-100">Approve</button>
+            </form>
+            <form method="POST" action="{{ url_for('admin.tailor_decision', tailor_id=t.tailor_id) }}" class="flex-fill" data-api-form="tailor-decision" data-api-endpoint="/admin/tailors/{{ t.tailor_id }}/decision" data-api-method="POST" data-api-reload="true" data-api-loading="Rejecting...">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="action" value="reject">
+              <button type="submit" class="btn-outline-danger-quiet w-100">Reject</button>
+            </form>
+          </div>
+        </div>
+        {% else %}
+        <div class="p-4 small text-body-muted">No applications pending review.</div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="sheet">
+      <div class="sheet-header">
+        <h3 class="sheet-title">Open Escalations</h3>
+        <a href="{{ url_for('admin.escalations') }}" class="link-subtle">Open queue</a>
+      </div>
+      <div class="sheet-body p-0">
+        {% for esc in open_escalations %}
+        <div class="px-3 py-3 {% if not loop.last %}rule-bottom{% endif %}">
+          <div class="d-flex justify-content-between align-items-center small mb-1">
+            <strong class="text-ink tabular">{{ esc.escalation_id }}</strong>
+            <span class="badge-status {{ esc.priority | status_badge }}">{{ esc.priority }}</span>
+          </div>
+          <div class="small text-body-muted text-truncate">{{ esc.subject }}</div>
+        </div>
+        {% else %}
+        <div class="p-4 small text-body-muted">No open escalations.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

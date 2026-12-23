@@ -1,0 +1,69 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Orders — {{ app_name }}{% endblock %}
+{% block page_title %}Orders{% endblock %}
+{% block page_subtitle %}History and live progress across all your bookings.{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('customer.book') }}" class="btn-ink btn-compact">New Booking</a>
+{% endblock %}
+
+{% block dashboard_content %}
+<nav class="filter-tabs" aria-label="Filter orders by status">
+  <a href="{{ url_for('customer.orders') }}" class="filter-tab {% if not status_filter %}active{% endif %}">All</a>
+  {% for st in statuses %}
+    <a href="{{ url_for('customer.orders', status=st) }}" class="filter-tab {% if status_filter == st %}active{% endif %}">{{ st }}</a>
+  {% endfor %}
+</nav>
+
+<div class="sheet">
+  <div class="table-responsive">
+    <table class="ledger-table">
+      <thead>
+        <tr>
+          <th>Order ID</th>
+          <th>Service</th>
+          <th>Tailor</th>
+          <th>Appointment</th>
+          <th>Pickup / Delivery</th>
+          <th>Progress</th>
+          <th>Estimate</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for order in orders %}
+        <tr>
+          <td class="fw-semibold text-ink tabular">{{ order.order_id }}</td>
+          <td>
+            <div class="text-ink fw-medium">{{ order.service_type }}</div>
+            <div class="small text-body-muted text-truncate" style="max-width:200px;">{{ order.garment_description }}</div>
+          </td>
+          <td class="small">{{ order.tailor_name or 'Pending' }}</td>
+          <td class="small tabular">
+            <div>{{ order.appointment_date }}</div>
+            <div class="text-body-muted">{{ order.appointment_slot }}</div>
+          </td>
+          <td class="small tabular">
+            <div><span class="text-body-muted">P:</span> {{ order.pickup_date }}</div>
+            <div><span class="text-body-muted">D:</span> {{ order.delivery_date }}</div>
+          </td>
+          <td style="min-width:100px;">
+            <div class="small text-body-muted tabular mb-1">{{ order.progress_percent }}%</div>
+            <div class="progress progress-line"><div class="progress-bar" style="width:{{ order.progress_percent }}%;"></div></div>
+          </td>
+          <td class="fw-medium text-ink tabular">{{ order.estimated_price | inr }}</td>
+          <td><span class="badge-status {{ order.status | status_badge }}">{{ order.status }}</span></td>
+          <td class="text-end">
+            <a href="{{ url_for('customer.order_detail', order_id=order.order_id) }}" class="link-subtle">Details</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="9" class="text-center py-5 text-body-muted">No orders match this status.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

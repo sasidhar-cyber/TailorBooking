@@ -1,0 +1,92 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Complaints — {{ app_name }}{% endblock %}
+{% block page_title %}Complaints &amp; Support{% endblock %}
+{% block page_subtitle %}Report fit adjustments, scheduling changes, or delivery concerns.{% endblock %}
+
+{% block dashboard_content %}
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h2 class="sheet-title">Raise a Complaint</h2>
+      </div>
+      <div class="sheet-body">
+        <form method="POST" action="{{ url_for('customer.complaints') }}" data-api-form="complaints" data-api-endpoint="/customer/escalations" data-api-method="POST" data-api-reload="true" data-api-loading="Submitting...">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="mb-3">
+            <label class="form-label" for="esc_order">Related order (optional)</label>
+            <select class="form-select" id="esc_order" name="order_id">
+              <option value="">General inquiry</option>
+              {% for order in orders %}
+                <option value="{{ order.order_id }}">{{ order.order_id }} — {{ order.service_type }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="row g-2 mb-3">
+            <div class="col-sm-7">
+              <label class="form-label" for="category">Category *</label>
+              <select class="form-select" id="category" name="category" required>
+                {% for cat in categories %}
+                  <option value="{{ cat }}">{{ cat }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-sm-5">
+              <label class="form-label" for="priority">Priority *</label>
+              <select class="form-select" id="priority" name="priority" required>
+                {% for pri in priorities %}
+                  <option value="{{ pri }}" {% if pri == 'Medium' %}selected{% endif %}>{{ pri }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="subject">Subject *</label>
+            <input type="text" class="form-control" id="subject" name="subject" placeholder="Short summary" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="description">Description *</label>
+            <textarea class="form-control" id="description" name="description" rows="4" placeholder="Include relevant details so the team can respond accurately" required></textarea>
+          </div>
+          <button type="submit" class="btn-ink w-100">Submit Complaint</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h2 class="sheet-title">Your Tickets ({{ escalations | length }})</h2>
+      </div>
+      <div class="sheet-body p-0">
+        {% for esc in escalations %}
+        <div class="p-4 {% if not loop.last %}rule-bottom{% endif %}">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div class="small">
+              <strong class="text-ink tabular">{{ esc.escalation_id }}</strong>
+              <span class="text-body-muted ms-2">Order {{ esc.order_id }}</span>
+            </div>
+            <div class="d-flex gap-2">
+              <span class="badge-status {{ esc.priority | status_badge }}">{{ esc.priority }}</span>
+              <span class="badge-status {{ esc.status | status_badge }}">{{ esc.status }}</span>
+            </div>
+          </div>
+          <div class="fw-semibold text-ink small mb-1">{{ esc.subject }}</div>
+          <div class="small text-body-muted mb-2">{{ esc.category }} &middot; <span class="tabular">{{ esc.created_at | short_dt }}</span></div>
+          <p class="small mb-0">{{ esc.description }}</p>
+          {% if esc.admin_notes %}
+          <div class="mt-3 ps-3" style="border-left:2px solid var(--bronze);">
+            <div class="detail-label">Resolution Note</div>
+            <div class="small text-ink">{{ esc.admin_notes }}</div>
+          </div>
+          {% endif %}
+        </div>
+        {% else %}
+        <div class="p-5 text-center small text-body-muted">No complaints raised.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

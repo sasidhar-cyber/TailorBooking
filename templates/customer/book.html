@@ -1,0 +1,148 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Book Service — {{ app_name }}{% endblock %}
+{% block page_title %}Book an Appointment{% endblock %}
+{% block page_subtitle %}Choose a service, provide garment notes, and schedule pickup and delivery.{% endblock %}
+
+{% block dashboard_content %}
+<form method="POST" action="{{ url_for('customer.book') }}" data-api-form="book" data-api-endpoint="/customer/orders" data-api-method="POST" data-api-redirect="true" data-api-loading="Confirming booking...">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="row g-4">
+    <div class="col-lg-8 d-grid gap-4">
+      <div class="sheet">
+        <div class="sheet-header">
+          <h2 class="sheet-title">1. Service Selection</h2>
+        </div>
+        <div class="sheet-body">
+          <div class="row g-2 mb-3">
+            {% for svc in services %}
+            <div class="col-md-6">
+              <div class="service-pick-row" data-service-name="{{ svc.name }}">
+                <div>
+                  <div class="fw-medium text-ink small">{{ svc.name }}</div>
+                  <div class="text-body-muted" style="font-size:0.75rem;">{{ svc.category }} &middot; ~{{ svc.duration_days }} days</div>
+                </div>
+                <div class="fw-semibold text-ink small tabular">{{ svc.base_price | inr }}</div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+
+          <label class="form-label" for="serviceTypeSelect">Selected service *</label>
+          <select class="form-select" id="serviceTypeSelect" name="service_type" required>
+            <option value="">Choose a service</option>
+            {% for svc in services %}
+              {% set is_selected = (form_data.get('service_type') == svc.name) or (not form_data and selected_code == svc.code) %}
+              <option value="{{ svc.name }}"
+                      data-price="{{ svc.base_price }}"
+                      data-category="{{ svc.category }}"
+                      data-days="{{ svc.duration_days }}"
+                      {% if is_selected %}selected{% endif %}>
+                {{ svc.name }} ({{ svc.base_price | inr }})
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="sheet">
+        <div class="sheet-header">
+          <h2 class="sheet-title">2. Garment &amp; Fabric Details</h2>
+        </div>
+        <div class="sheet-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="fabric_type">Fabric type</label>
+              <input type="text" class="form-control" id="fabric_type" name="fabric_type" value="{{ form_data.get('fabric_type', 'Customer Provided') }}" placeholder="e.g., Merino wool, linen, cotton">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Measurements attached</label>
+              <div class="form-control bg-ivory d-flex justify-content-between align-items-center">
+                <span class="small">{{ customer.measurements | length }} saved fields</span>
+                <a href="{{ url_for('customer.measurements') }}" class="link-subtle small">Edit</a>
+              </div>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="garment_description">Garment or alteration description *</label>
+              <textarea class="form-control" id="garment_description" name="garment_description" rows="2" placeholder="Describe style preferences, lapel or collar details, or exact alteration needed" required>{{ form_data.get('garment_description', '') }}</textarea>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="special_instructions">Special instructions</label>
+              <input type="text" class="form-control" id="special_instructions" name="special_instructions" value="{{ form_data.get('special_instructions', '') }}" placeholder="Optional monogram, button preferences, or fit requests">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sheet">
+        <div class="sheet-header">
+          <h2 class="sheet-title">3. Dates &amp; Pickup Address</h2>
+        </div>
+        <div class="sheet-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="appointment_date">Appointment date *</label>
+              <input type="date" class="form-control tabular" id="appointment_date" name="appointment_date" min="{{ today_iso }}" value="{{ form_data.get('appointment_date', today_iso) }}" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="appointment_slot">Time slot *</label>
+              <select class="form-select" id="appointment_slot" name="appointment_slot" required>
+                {% for slot in time_slots %}
+                  <option value="{{ slot }}" {% if form_data.get('appointment_slot') == slot %}selected{% endif %}>{{ slot }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="pickupDateInput">Pickup date *</label>
+              <input type="date" class="form-control tabular" id="pickupDateInput" name="pickup_date" min="{{ today_iso }}" value="{{ form_data.get('pickup_date', default_pickup) }}" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="deliveryDateInput">Preferred delivery date *</label>
+              <input type="date" class="form-control tabular" id="deliveryDateInput" name="delivery_date" min="{{ today_iso }}" value="{{ form_data.get('delivery_date', default_delivery) }}" required>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="pickup_address">Pickup &amp; delivery address *</label>
+              <input type="text" class="form-control" id="pickup_address" name="pickup_address" value="{{ form_data.get('pickup_address', default_address) }}" placeholder="Street address, city, postal code" required>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <div class="sheet position-sticky" style="top:96px;">
+        <div class="sheet-header">
+          <h2 class="sheet-title">Summary</h2>
+        </div>
+        <div class="sheet-body">
+          <div class="d-grid gap-3 small mb-4">
+            <div class="d-flex justify-content-between gap-2">
+              <span class="text-body-muted">Service</span>
+              <span class="fw-medium text-ink text-end" id="summaryServiceName">Select a service</span>
+            </div>
+            <div class="d-flex justify-content-between">
+              <span class="text-body-muted">Category</span>
+              <span id="summaryServiceCategory">—</span>
+            </div>
+            <div class="d-flex justify-content-between">
+              <span class="text-body-muted">Turnaround</span>
+              <span id="summaryServiceDays">—</span>
+            </div>
+            <div class="pt-3 rule-top d-flex justify-content-between align-items-baseline">
+              <span class="fw-medium text-ink">Base estimate</span>
+              <span class="font-serif h3 fw-semibold text-ink mb-0 tabular" id="summaryServicePrice">₹0</span>
+            </div>
+          </div>
+          <button type="submit" class="btn-ink w-100 mb-3">Confirm Booking</button>
+          <p class="small text-body-muted mb-0">
+            {% if sns_enabled %}
+              Confirmation sent via Amazon SNS to {{ customer.email }}.
+            {% else %}
+              Local mode: confirmation notification will be logged for {{ customer.email }}.
+            {% endif %}
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</form>
+{% endblock %}

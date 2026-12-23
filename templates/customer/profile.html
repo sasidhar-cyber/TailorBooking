@@ -1,0 +1,81 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Profile — {{ app_name }}{% endblock %}
+{% block page_title %}Profile{% endblock %}
+{% block page_subtitle %}Contact details and default pickup address.{% endblock %}
+
+{% block dashboard_content %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h2 class="sheet-title">Personal Information</h2>
+      </div>
+      <div class="sheet-body">
+        <form method="POST" action="{{ url_for('customer.profile') }}" data-api-form="profile" data-api-endpoint="/customer/profile" data-api-method="PUT" data-api-reload="true" data-api-loading="Saving profile...">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label" for="full_name">Full Name</label>
+              <input type="text" class="form-control" id="full_name" name="full_name" value="{{ customer.full_name }}" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="email_ro">Email Address</label>
+              <input type="email" class="form-control bg-ivory" id="email_ro" value="{{ customer.email }}" disabled>
+              <div class="form-text small">Used to sign in to your account.</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="phone">Phone Number</label>
+              <input type="text" class="form-control" id="phone" name="phone" value="{{ customer.phone }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="city">City</label>
+              <input type="text" class="form-control" id="city" name="city" value="{{ customer.city }}">
+            </div>
+            <div class="col-md-8">
+              <label class="form-label" for="address">Default Pickup &amp; Delivery Address</label>
+              <input type="text" class="form-control" id="address" name="address" value="{{ customer.address }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="postal_code">Postal Code</label>
+              <input type="text" class="form-control" id="postal_code" name="postal_code" value="{{ customer.postal_code }}">
+            </div>
+          </div>
+          <div class="mt-4 pt-3 rule-top d-flex justify-content-end">
+            <button type="submit" class="btn-ink">Save Profile</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="sheet">
+      <div class="sheet-header">
+        <h3 class="sheet-title">Account Summary</h3>
+      </div>
+      <div class="sheet-body">
+        <div class="d-flex align-items-center gap-3 mb-4">
+          <div class="avatar-mono" style="width:44px;height:44px;font-size:1.25rem;">{{ customer.full_name[:1] | upper }}</div>
+          <div>
+            <div class="fw-semibold text-ink">{{ customer.full_name }}</div>
+            <div class="small text-body-muted tabular">{{ customer.customer_id }}</div>
+          </div>
+        </div>
+        <div class="detail-dl" style="grid-template-columns:1fr;">
+          <div>
+            <div class="detail-label">Account Role</div>
+            <div class="detail-value">Customer</div>
+          </div>
+          <div>
+            <div class="detail-label">Registered</div>
+            <div class="detail-value tabular">{{ customer.created_at | short_dt }}</div>
+          </div>
+          <div>
+            <div class="detail-label">Measurement Unit</div>
+            <div class="detail-value">{{ customer.measurement_unit | title }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

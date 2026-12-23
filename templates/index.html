@@ -1,0 +1,238 @@
+{% extends "base.html" %}
+{% block title %}{{ app_name }} — Custom Stitching, Alterations &amp; Appointments{% endblock %}
+
+{% block content %}
+<!-- Hero -->
+<section class="hero-section">
+  <div class="container">
+    <div class="row align-items-center g-4 g-lg-5">
+      <div class="col-lg-6 pe-lg-5">
+        <span class="section-kicker">Bespoke Tailoring &amp; Alterations</span>
+        <h1 class="hero-title">
+          Made to your <em>measure</em>,<br>scheduled around your week.
+        </h1>
+        <p class="editorial-lead mb-4">
+          Save your body measurements once, book stitching or alteration appointments online, coordinate pickup and delivery dates, and follow every stage of your garment directly from your account.
+        </p>
+        <div class="d-flex flex-wrap align-items-center gap-4 pt-1">
+          <a href="{{ url_for('auth.register') }}" class="btn-ink">Book an Appointment</a>
+          <a href="#services" class="link-underline">Explore Services &rarr;</a>
+        </div>
+        <div class="hero-meta-row">
+          <div class="hero-meta-item">
+            <strong>13-Point Profile</strong>
+            Saved in inches or centimetres
+          </div>
+          <div class="hero-meta-item">
+            <strong>Clear Stages</strong>
+            From pattern cutting to delivery
+          </div>
+          <div class="hero-meta-item">
+            <strong>Doorstep Windows</strong>
+            Scheduled pickup &amp; return
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-6">
+        <figure class="mb-0">
+          <div class="hero-image-frame">
+            <img src="{{ url_for('static', filename='images/hero-atelier.jpg') }}" alt="Tailor measuring midnight navy wool suiting on a timber cutting table">
+          </div>
+          <figcaption class="hero-caption">
+            <span>The Cutting Table</span>
+            <span>Suiting &middot; Shirting &middot; Alterations</span>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Services Ledger -->
+<section id="services" class="editorial-section bg-paper rule-bottom">
+  <div class="container">
+    <div class="row g-4 g-lg-5 align-items-start">
+      <div class="col-lg-5">
+        <span class="section-kicker">Services &amp; Base Pricing</span>
+        <h2 class="editorial-heading">Stitching and alteration work, clearly priced.</h2>
+        <p class="editorial-lead mb-4">
+          Every booking pairs your saved measurements with an approved tailor and a straightforward turnaround estimate. Final garment details and fabric notes are recorded when you schedule.
+        </p>
+        <figure class="mb-0 d-none d-lg-block">
+          <div class="editorial-photo-4x3">
+            <img src="{{ url_for('static', filename='images/fabric-bolts.jpg') }}" alt="Folded wool, linen, and cotton shirting fabrics alongside tailor shears and chalk">
+          </div>
+          <figcaption class="hero-caption">
+            <span>Cloth &amp; Notions</span>
+            <span>Customer-provided or studio fabric</span>
+          </figcaption>
+        </figure>
+      </div>
+
+      <div class="col-lg-7 ps-lg-4">
+        {% set stitching_services = services | selectattr('category', 'equalto', 'Stitching') | list %}
+        {% set alteration_services = services | selectattr('category', 'equalto', 'Alteration') | list %}
+
+        <div class="service-ledger-group">
+          <h3 class="service-ledger-label">Custom Stitching</h3>
+          {% for svc in stitching_services %}
+          <div class="service-row">
+            <div>
+              <div class="service-row-title">{{ svc.name }}</div>
+              <p class="service-row-desc">{{ svc.description }}</p>
+            </div>
+            <div class="service-row-meta">
+              <div class="service-row-price">{{ svc.base_price | inr }}</div>
+              <div class="service-row-days">~{{ svc.duration_days }} days</div>
+              <a href="{{ url_for('customer.book', service=svc.code) }}" class="link-subtle">Book &rarr;</a>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+
+        <div class="service-ledger-group">
+          <h3 class="service-ledger-label">Alterations &amp; Resizing</h3>
+          {% for svc in alteration_services %}
+          <div class="service-row">
+            <div>
+              <div class="service-row-title">{{ svc.name }}</div>
+              <p class="service-row-desc">{{ svc.description }}</p>
+            </div>
+            <div class="service-row-meta">
+              <div class="service-row-price">{{ svc.base_price | inr }}</div>
+              <div class="service-row-days">~{{ svc.duration_days }} days</div>
+              <a href="{{ url_for('customer.book', service=svc.code) }}" class="link-subtle">Book &rarr;</a>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Booking Process -->
+<section id="process" class="process-band">
+  <div class="container">
+    <div class="row justify-content-between align-items-end mb-4">
+      <div class="col-lg-6">
+        <span class="section-kicker">How It Works</span>
+        <h2 class="editorial-heading mb-0">From your measurements to final pressing.</h2>
+      </div>
+      <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
+        <a href="{{ url_for('auth.register') }}" class="link-underline">Start a booking &rarr;</a>
+      </div>
+    </div>
+
+    <div class="process-grid">
+      <div class="process-step">
+        <div class="process-numeral">I.</div>
+        <h3 class="process-title">Record Measurements</h3>
+        <p class="process-desc">Enter your upper and lower body measurements once in inches or centimetres, along with any fit preferences for shoulders, waist, or cuffs.</p>
+      </div>
+      <div class="process-step">
+        <div class="process-numeral">II.</div>
+        <h3 class="process-title">Select Dates &amp; Pickup</h3>
+        <p class="process-desc">Pick a stitching or alteration service, choose an appointment window, and set preferred pickup and delivery dates with your address.</p>
+      </div>
+      <div class="process-step">
+        <div class="process-numeral">III.</div>
+        <h3 class="process-title">Tailor Assignment &amp; Work</h3>
+        <p class="process-desc">An administrator assigns your order to an approved tailor who updates progress from fabric inspection and cutting through fitting and finishing.</p>
+      </div>
+      <div class="process-step">
+        <div class="process-numeral">IV.</div>
+        <h3 class="process-title">Track &amp; Delivery</h3>
+        <p class="process-desc">Check the order timeline anytime, share feedback after delivery, or raise a complaint linked directly to your order if an adjustment is needed.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Craftsmanship, Measurements & Fitting -->
+<section id="craft" class="editorial-section bg-ivory">
+  <div class="container">
+    <div class="row g-4 g-lg-5 align-items-center mb-5 pb-lg-3">
+      <div class="col-lg-6">
+        <figure class="mb-0">
+          <div class="editorial-photo-4x3">
+            <img src="{{ url_for('static', filename='images/craftsmanship-stitching.jpg') }}" alt="Tailor hands basting the lapel of a dark navy wool jacket with cotton thread">
+          </div>
+        </figure>
+      </div>
+      <div class="col-lg-6 ps-lg-5">
+        <span class="section-kicker">Measurements &amp; Fitting</span>
+        <h2 class="editorial-heading">Consistent records, fewer repeat fittings.</h2>
+        <p class="editorial-lead mb-3">
+          Each order stores a snapshot of your body measurements at the time of booking. Even if you update your profile months later, your tailor retains the exact specification drafted for earlier garments.
+        </p>
+        <ul class="craft-list">
+          <li>
+            <span class="craft-list-key">Upper Body</span>
+            <span>Neck, shoulder width, chest or bust, top and jacket length, sleeve length, bicep, and cuff.</span>
+          </li>
+          <li>
+            <span class="craft-list-key">Lower Body</span>
+            <span>Waist, hip or seat, inseam, outseam, thigh, and ankle hem opening.</span>
+          </li>
+          <li>
+            <span class="craft-list-key">Fit Notes</span>
+            <span>Space for posture notes, cuff preferences, lining details, and special instructions per garment.</span>
+          </li>
+          <li>
+            <span class="craft-list-key">Milestones</span>
+            <span>Order received, fabric inspection, pattern cutting, basting, trial fitting, pressing, and quality check.</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <figure class="mb-0 pt-2">
+      <div class="editorial-photo-16x9">
+        <img src="{{ url_for('static', filename='images/tailoring-workspace.jpg') }}" alt="Calm tailoring workshop with finished navy blazers, white shirts, cutting table, and sewing machine">
+      </div>
+      <figcaption class="hero-caption">
+        <span>Studio Discipline</span>
+        <span>Organized order queues, clear schedules &amp; accountable handoffs</span>
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- Role Portals & Tailor Invitation -->
+<section class="atelier-dark-band">
+  <div class="container">
+    <div class="row justify-content-between align-items-end mb-4">
+      <div class="col-lg-7">
+        <span class="section-kicker section-kicker-light">Account Portals</span>
+        <h2 class="editorial-heading mb-2">Three dedicated workspaces, kept deliberately simple.</h2>
+        <p class="mb-0" style="max-width:56ch;">
+          Customers, tailors, and studio administrators each sign in to a focused workspace with role-based permissions and clear next actions.
+        </p>
+      </div>
+    </div>
+
+    <div class="portal-link-row">
+      <div class="portal-link-cell">
+        <div class="small text-uppercase mb-2" style="letter-spacing:0.12em;color:#cbb082;">Customers</div>
+        <p class="small mb-3">Save measurements, book appointments, follow order progress, leave feedback, or open a support ticket.</p>
+        <a href="{{ url_for('auth.login', role='customer') }}" class="btn-outline-light-line btn-compact">Customer Sign In</a>
+      </div>
+      <div class="portal-link-cell">
+        <div class="small text-uppercase mb-2" style="letter-spacing:0.12em;color:#cbb082;">Tailors</div>
+        <p class="small mb-3">Review assigned orders, inspect customer measurements, update stitching milestones, and manage pickup schedules.</p>
+        <div class="d-flex flex-wrap gap-3 align-items-center">
+          <a href="{{ url_for('auth.login', role='tailor') }}" class="btn-outline-light-line btn-compact">Tailor Sign In</a>
+          <a href="{{ url_for('auth.register_tailor') }}" class="small text-decoration-none" style="color:#e7e0d4;border-bottom:1px solid #9c7b47;padding-bottom:2px;">Apply as Tailor</a>
+        </div>
+      </div>
+      <div class="portal-link-cell">
+        <div class="small text-uppercase mb-2" style="letter-spacing:0.12em;color:#cbb082;">Administration</div>
+        <p class="small mb-3">Approve tailor applications, assign bookings, review customer records, and resolve escalations.</p>
+        <a href="{{ url_for('auth.login', role='admin') }}" class="btn-outline-light-line btn-compact">Admin Console</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

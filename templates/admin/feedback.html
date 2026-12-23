@@ -1,0 +1,34 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Feedback Management — {{ app_name }}{% endblock %}
+{% block page_title %}Customer Feedback{% endblock %}
+{% block page_subtitle %}Review submitted feedback and publish studio responses.{% endblock %}
+
+{% block dashboard_content %}
+<div class="sheet">
+  <div class="sheet-body p-0">
+    {% for fb in feedback_list %}
+    <div class="p-4 {% if not loop.last %}rule-bottom{% endif %}">
+      <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2">
+        <div class="small">
+          <strong class="text-ink tabular">{{ fb.order_id }}</strong>
+          <span class="text-body-muted ms-2">{{ fb.customer_name }} &middot; Tailor: {{ fb.tailor_name }}</span>
+        </div>
+        <div class="d-flex align-items-center gap-3">
+          <span class="star-rating">{% for _ in range(fb.rating) %}&#9733;{% endfor %}{% for _ in range(5 - fb.rating) %}&#9734;{% endfor %}</span>
+          <span class="small text-body-muted tabular">{{ fb.created_at | short_dt }}</span>
+        </div>
+      </div>
+      <p class="small mb-3">{{ fb.comments }}</p>
+      <form method="POST" action="{{ url_for('admin.feedback') }}" class="d-flex flex-column flex-md-row gap-2" data-api-form="admin-feedback" data-api-endpoint="/admin/feedback/{{ fb.feedback_id }}" data-api-method="PATCH" data-api-reload="true" data-api-loading="Saving...">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="feedback_id" value="{{ fb.feedback_id }}">
+        <input type="text" class="form-control form-control-sm" name="admin_response" value="{{ fb.admin_response }}" placeholder="Write a response to the customer...">
+        <button type="submit" class="btn-outline-ink btn-compact flex-shrink-0">Save Response</button>
+      </form>
+    </div>
+    {% else %}
+    <div class="p-5 text-center small text-body-muted">No feedback submitted yet.</div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

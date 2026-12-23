@@ -1,0 +1,70 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Escalations — {{ app_name }}{% endblock %}
+{% block page_title %}Escalations{% endblock %}
+{% block page_subtitle %}Triage customer complaints, set priorities, and log resolutions.{% endblock %}
+
+{% block dashboard_content %}
+<nav class="filter-tabs" aria-label="Filter escalations by status">
+  <a href="{{ url_for('admin.escalations') }}" class="filter-tab {% if not status_filter %}active{% endif %}">All</a>
+  {% for st in statuses %}
+    <a href="{{ url_for('admin.escalations', status=st) }}" class="filter-tab {% if status_filter == st %}active{% endif %}">{{ st }}</a>
+  {% endfor %}
+</nav>
+
+<div class="sheet">
+  <div class="sheet-body p-0">
+    {% for esc in escalations %}
+    <div class="p-4 {% if not loop.last %}rule-bottom{% endif %}">
+      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+        <div>
+          <div class="small text-body-muted">
+            <strong class="text-ink tabular">{{ esc.escalation_id }}</strong>
+            &middot; Order {{ esc.order_id }} &middot; {{ esc.customer_name }}
+          </div>
+          <h2 class="h6 fw-semibold text-ink mt-1 mb-0">{{ esc.subject }}</h2>
+          <div class="small text-body-muted">{{ esc.category }} &middot; <span class="tabular">{{ esc.created_at | short_dt }}</span></div>
+        </div>
+        <div class="d-flex gap-2">
+          <span class="badge-status {{ esc.priority | status_badge }}">{{ esc.priority }}</span>
+          <span class="badge-status {{ esc.status | status_badge }}">{{ esc.status }}</span>
+        </div>
+      </div>
+
+      <p class="small mb-3">{{ esc.description }}</p>
+
+      <form method="POST" action="{{ url_for('admin.escalations') }}" class="pt-3 rule-top" data-api-form="admin-escalation" data-api-endpoint="/admin/escalations/{{ esc.escalation_id }}" data-api-method="PATCH" data-api-reload="true" data-api-loading="Updating...">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="escalation_id" value="{{ esc.escalation_id }}">
+        <div class="row g-2 align-items-end">
+          <div class="col-md-2">
+            <label class="form-label small">Status</label>
+            <select class="form-select form-select-sm" name="status">
+              {% for st in statuses %}
+                <option value="{{ st }}" {% if esc.status == st %}selected{% endif %}>{{ st }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">Priority</label>
+            <select class="form-select form-select-sm" name="priority">
+              {% for pri in priorities %}
+                <option value="{{ pri }}" {% if esc.priority == pri %}selected{% endif %}>{{ pri }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small">Resolution note</label>
+            <input type="text" class="form-control form-control-sm" name="admin_notes" value="{{ esc.admin_notes }}" placeholder="Document action taken or follow-up details...">
+          </div>
+          <div class="col-md-2">
+            <button type="submit" class="btn-ink btn-compact w-100">Update</button>
+          </div>
+        </div>
+      </form>
+    </div>
+    {% else %}
+    <div class="p-5 text-center small text-body-muted">No escalations match this status.</div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,69 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Orders &amp; Assignment — {{ app_name }}{% endblock %}
+{% block page_title %}Orders &amp; Assignment{% endblock %}
+{% block page_subtitle %}Assign incoming bookings to approved tailors and update status.{% endblock %}
+
+{% block dashboard_content %}
+<nav class="filter-tabs" aria-label="Filter bookings by status">
+  <a href="{{ url_for('admin.orders') }}" class="filter-tab {% if not status_filter %}active{% endif %}">All</a>
+  {% for st in statuses %}
+    <a href="{{ url_for('admin.orders', status=st) }}" class="filter-tab {% if status_filter == st %}active{% endif %}">{{ st }}</a>
+  {% endfor %}
+</nav>
+
+<div class="sheet">
+  <div class="table-responsive">
+    <table class="ledger-table">
+      <thead>
+        <tr>
+          <th>Order ID</th>
+          <th>Customer &amp; Service</th>
+          <th>Schedule</th>
+          <th>Estimate</th>
+          <th>Status</th>
+          <th style="min-width:340px;">Assignment &amp; Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for order in orders %}
+        <tr>
+          <td>
+            <div class="fw-semibold text-ink tabular">{{ order.order_id }}</div>
+            <div class="small text-body-muted tabular">{{ order.progress_percent }}% complete</div>
+          </td>
+          <td>
+            <div class="fw-medium text-ink">{{ order.customer_name }}</div>
+            <div class="small text-body-muted">{{ order.service_type }}</div>
+          </td>
+          <td class="small tabular">
+            <div><span class="text-body-muted">Appt:</span> {{ order.appointment_date }}</div>
+            <div><span class="text-body-muted">Due:</span> {{ order.delivery_date }}</div>
+          </td>
+          <td class="small fw-medium text-ink tabular">{{ order.estimated_price | inr }}</td>
+          <td><span class="badge-status {{ order.status | status_badge }}">{{ order.status }}</span></td>
+          <td>
+            <form method="POST" action="{{ url_for('admin.assign_order', order_id=order.order_id) }}" class="d-flex flex-wrap gap-2 align-items-center" data-api-form="order-assign" data-api-endpoint="/admin/orders/{{ order.order_id }}" data-api-method="PATCH" data-api-reload="true" data-api-loading="Updating...">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <select class="form-select form-select-sm" name="tailor_id" style="width:148px;">
+                <option value="">Unassigned</option>
+                {% for tailor in approved_tailors %}
+                  <option value="{{ tailor.tailor_id }}" {% if order.tailor_id == tailor.tailor_id %}selected{% endif %}>{{ tailor.full_name }}</option>
+                {% endfor %}
+              </select>
+              <select class="form-select form-select-sm" name="status" style="width:136px;">
+                {% for st in statuses %}
+                  <option value="{{ st }}" {% if order.status == st %}selected{% endif %}>{{ st }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn-ink btn-compact">Update</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center py-5 text-body-muted">No bookings match this status.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

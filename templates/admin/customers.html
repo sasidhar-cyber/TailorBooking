@@ -1,0 +1,54 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Customers — {{ app_name }}{% endblock %}
+{% block page_title %}Customers{% endblock %}
+{% block page_subtitle %}Registered customer accounts, measurement readiness, and order counts.{% endblock %}
+
+{% block dashboard_content %}
+<div class="sheet">
+  <div class="table-responsive">
+    <table class="ledger-table">
+      <thead>
+        <tr>
+          <th>Customer</th>
+          <th>Email &amp; Phone</th>
+          <th>City</th>
+          <th>Measurements</th>
+          <th>Orders</th>
+          <th>Joined</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in customers %}
+        <tr>
+          <td>
+            <div class="d-flex align-items-center gap-2">
+              <div class="avatar-mono">{{ c.full_name[:1] | upper }}</div>
+              <div>
+                <div class="fw-medium text-ink">{{ c.full_name }}</div>
+                <div class="small text-body-muted tabular">{{ c.customer_id }}</div>
+              </div>
+            </div>
+          </td>
+          <td class="small">
+            <div>{{ c.email }}</div>
+            <div class="text-body-muted">{{ c.phone or '—' }}</div>
+          </td>
+          <td class="small">{{ c.city or '—' }}{% if c.postal_code %} <span class="text-body-muted">({{ c.postal_code }})</span>{% endif %}</td>
+          <td>
+            {% if c.measurements %}
+              <span class="badge-status badge-status-completed">{{ c.measurements | length }} fields &middot; {{ c.measurement_unit }}</span>
+            {% else %}
+              <span class="badge-status badge-status-neutral">Not set</span>
+            {% endif %}
+          </td>
+          <td class="fw-semibold text-ink tabular">{{ order_counts.get(c.customer_id, 0) }}</td>
+          <td class="small text-body-muted tabular">{{ c.created_at | short_dt }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-center py-5 text-body-muted">No customers registered yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}500 — Server Error — {{ app_name }}{% endblock %}
+{% block content %}
+<section class="auth-page">
+  <div class="container">
+    <div class="mx-auto text-center auth-sheet" style="max-width:480px;">
+      <span class="section-kicker">Error 500</span>
+      <h1 class="editorial-heading mb-3">Unexpected Error</h1>
+      <p class="text-body-muted small mb-4">Something went wrong while processing your request. Please try again in a moment.</p>
+      <a href="{{ url_for('main.index') }}" class="btn-ink">Return Home</a>
+    </div>
+  </div>
+</section>
+{% endblock %}
