@@ -29,6 +29,11 @@ from botocore.exceptions import BotoCoreError, ClientError
 from flask import Flask, current_app
 
 from models.entities import utc_now_iso
+from services.email_templates import (
+    build_order_detail_rows,
+    render_email_html,
+    render_email_text,
+)
 
 _SNS_BOTO_CONFIG = Config(
     retries={"total_max_attempts": 3, "mode": "adaptive"},
@@ -76,6 +81,9 @@ class NotificationService:
         topic_arn: str | None = None,
         region_name: str = "ap-south-1",
         admin_email: str = "",
+        confirmations_topic_name: str = "TailorBookingConfirmations",
+        recipient_isolation_enabled: bool = False,
+        recipient_topic_prefix: str = "TailorBooking_",
         sns_client: Any | None = None,
         logger: Any | None = None,
     ) -> None:
@@ -83,11 +91,152 @@ class NotificationService:
         self.topic_arn = topic_arn
         self.region_name = region_name
         self.admin_email = (admin_email or "").strip().lower()
+        self.confirmations_topic_name = confirmations_topic_name
+        self.recipient_isolation_enabled = recipient_isolation_enabled
+        self.recipient_topic_prefix = re.sub(r"[^A-Za-z0-9_-]", "", recipient_topic_prefix) or "TailorBooking_"
         self._logger = logger
         self._sns_client = sns_client
         self._lock = threading.RLock()
         self._dedupe_cache: OrderedDict[str, float] = OrderedDict()
         self.sent_log: deque[dict[str, Any]] = deque(maxlen=_SENT_LOG_MAX_ENTRIES)
+
+    def build_recipient_topic_name(
+        self,
+        recipient_role: str,
+        recipient_email: str,
+        recipient_id: str = "",
+    ) -> str:
+        """Build a deterministic, non-PII SNS topic name for one recipient."""
+        role_token = re.sub(r"[^a-z0-9]", "", (recipient_role or "user").lower()) or "user"
+        identity_basis = f"{role_token}:{(recipient_id or '').strip().lower()}:{(recipient_email or '').strip().lower()}"
+        digest = hashlib.sha256(identity_basis.encode("utf-8")).hexdigest()[:16]
+        return f"{self.recipient_topic_prefix}{role_token}_{digest}"[:256]
+
+    def _list_topic_subscriptions(self, topic_arn: str) -> list[dict[str, Any]]:
+        client = self._get_client()
+        subs: list[dict[str, Any]] = []
+        resp = client.list_subscriptions_by_topic(TopicArn=topic_arn)
+        subs.extend(resp.get("Subscriptions", []))
+        while resp.get("NextToken"):
+            resp = client.list_subscriptions_by_topic(
+                TopicArn=topic_arn, NextToken=resp["NextToken"]
+            )
+            subs.extend(resp.get("Subscriptions", []))
+        return subs
+
+    def ensure_recipient_subscription(
+        self,
+        *,
+        recipient_role: str,
+        recipient_email: str,
+        recipient_id: str = "",
+    ) -> dict[str, Any]:
+        """Ensure an isolated single-recipient SNS topic & email subscription exist.
+
+        Fail-closed privacy invariant:
+            - Never reuses the shared admin topic (self.topic_arn).
+            - Rejects publishing if any unexpected email subscriber is present.
+            - Calls sns.subscribe(Protocol='email') only when no subscription exists
+              for this recipient, leaving confirmation to AWS double opt-in.
+        """
+        recipient = (recipient_email or "").strip().lower()
+        if not recipient:
+            return {"status": "skipped_no_recipient", "topic_arn": None, "topic_name": ""}
+
+        topic_name = self.build_recipient_topic_name(recipient_role, recipient, recipient_id)
+        if not self.enabled:
+            return {"status": "simulated", "topic_arn": None, "topic_name": topic_name}
+
+        client = self._get_client()
+        try:
+            created = client.create_topic(
+                Name=topic_name,
+                Tags=[
+                    {"Key": "Application", "Value": "TailorBooking"},
+                    {"Key": "RecipientRole", "Value": recipient_role},
+                    {"Key": "DeliveryScope", "Value": "recipient_isolated"},
+                ],
+            )
+            topic_arn = created.get("TopicArn", "")
+        except (BotoCoreError, ClientError, Exception) as exc:
+            if self._logger:
+                self._logger.error(
+                    "[SNS ERROR] create_topic failed role=%s error_type=%s",
+                    recipient_role,
+                    type(exc).__name__,
+                )
+            return {"status": "failed", "topic_arn": None, "topic_name": topic_name, "error": type(exc).__name__}
+
+        if not topic_arn or (self.topic_arn and topic_arn == self.topic_arn):
+            return {
+                "status": "blocked_privacy_violation",
+                "topic_arn": None,
+                "topic_name": topic_name,
+                "error": "isolated_topic_matches_shared_topic",
+            }
+
+        try:
+            subs = self._list_topic_subscriptions(topic_arn)
+        except (BotoCoreError, ClientError, Exception) as exc:
+            if self._logger:
+                self._logger.error(
+                    "[SNS ERROR] list_subscriptions_by_topic failed role=%s error_type=%s",
+                    recipient_role,
+                    type(exc).__name__,
+                )
+            return {"status": "failed", "topic_arn": topic_arn, "topic_name": topic_name, "error": type(exc).__name__}
+
+        active_subs = [s for s in subs if s.get("SubscriptionArn") != "Deleted"]
+        other_subs = [
+            s for s in active_subs
+            if (s.get("Endpoint") or "").strip().lower() != recipient
+            or (s.get("Protocol") or "").strip().lower() != "email"
+        ]
+        if other_subs:
+            if self._logger:
+                self._logger.error(
+                    "[SNS PRIVACY BLOCK] Unexpected subscriber(s) detected on isolated topic role=%s",
+                    recipient_role,
+                )
+            return {
+                "status": "blocked_privacy_violation",
+                "topic_arn": topic_arn,
+                "topic_name": topic_name,
+                "error": "unexpected_subscribers_present",
+            }
+
+        matching = [
+            s for s in active_subs
+            if (s.get("Endpoint") or "").strip().lower() == recipient
+            and (s.get("Protocol") or "").strip().lower() == "email"
+        ]
+        if any(s.get("SubscriptionArn") not in {"", "PendingConfirmation", "Deleted", None} for s in matching):
+            return {"status": "confirmed", "topic_arn": topic_arn, "topic_name": topic_name}
+        if matching:
+            return {"status": "pending_confirmation", "topic_arn": topic_arn, "topic_name": topic_name}
+
+        try:
+            client.subscribe(
+                TopicArn=topic_arn,
+                Protocol="email",
+                Endpoint=recipient,
+                ReturnSubscriptionArn=True,
+            )
+            if self._logger:
+                self._logger.info(
+                    "[SNS] Subscription confirmation requested role=%s topic=%s",
+                    recipient_role,
+                    topic_name,
+                )
+            return {"status": "pending_confirmation", "topic_arn": topic_arn, "topic_name": topic_name}
+        except (BotoCoreError, ClientError, Exception) as exc:
+            if self._logger:
+                self._logger.error(
+                    "[SNS ERROR] subscribe failed role=%s error_type=%s",
+                    recipient_role,
+                    type(exc).__name__,
+                )
+            return {"status": "failed", "topic_arn": topic_arn, "topic_name": topic_name, "error": type(exc).__name__}
 
     def _get_client(self) -> Any:
         if self._sns_client is None:
@@ -127,7 +276,9 @@ class NotificationService:
         recipient_email: str,
         subject: str,
         message: str,
+        html_body: str = "",
         order_id: str = "",
+        recipient_id: str = "",
         event_key: str | None = None,
     ) -> dict[str, Any]:
         recipient = (recipient_email or "").strip().lower()
@@ -142,6 +293,7 @@ class NotificationService:
                 "recipient": "",
                 "subject": safe_subject,
                 "message": message,
+                "has_html": bool(html_body),
                 "timestamp": timestamp,
                 "channel": "none",
                 "delivery_scope": "none",
@@ -177,13 +329,16 @@ class NotificationService:
             "recipient": recipient,
             "subject": safe_subject,
             "message": message,
+            "has_html": bool(html_body),
             "timestamp": timestamp,
             "channel": "local_mock",
             "delivery_scope": "simulated",
             "status": "simulated",
         }
 
-        if not self.enabled or not self.topic_arn:
+        use_isolated = self.recipient_isolation_enabled and recipient_role in {"customer", "tailor"}
+
+        if not self.enabled or (not use_isolated and not self.topic_arn):
             self._mark_sent(dedupe_key)
             with self._lock:
                 self.sent_log.append(record)
@@ -197,23 +352,50 @@ class NotificationService:
                 )
             return record
 
-        attrs: dict[str, dict[str, str]] = {
-            "event_type": {"DataType": "String", "StringValue": event_type},
-            "recipient_role": {"DataType": "String", "StringValue": recipient_role},
-            "recipient_email": {"DataType": "String", "StringValue": recipient},
-        }
-        if order_id:
-            attrs["order_id"] = {"DataType": "String", "StringValue": order_id}
+        if use_isolated:
+            sub = self.ensure_recipient_subscription(
+                recipient_role=recipient_role,
+                recipient_email=recipient,
+                recipient_id=recipient_id,
+            )
+            sub_status = sub.get("status", "failed")
+            record["channel"] = "aws_sns_isolated"
+            record["delivery_scope"] = "recipient_isolated_email"
+            if sub_status != "confirmed":
+                record["status"] = sub_status
+                if sub.get("error"):
+                    record["error"] = sub["error"]
+                with self._lock:
+                    self.sent_log.append(record)
+                return record
+
+            target_topic_arn = str(sub["topic_arn"])
+            # Omit raw recipient_email from SNS MessageAttributes on private single-owner topics
+            attrs: dict[str, dict[str, str]] = {
+                "event_type": {"DataType": "String", "StringValue": event_type},
+                "recipient_role": {"DataType": "String", "StringValue": recipient_role},
+            }
+            if order_id:
+                attrs["order_id"] = {"DataType": "String", "StringValue": order_id}
+        else:
+            target_topic_arn = str(self.topic_arn)
+            record["channel"] = "aws_sns"
+            record["delivery_scope"] = "topic_broadcast"
+            attrs = {
+                "event_type": {"DataType": "String", "StringValue": event_type},
+                "recipient_role": {"DataType": "String", "StringValue": recipient_role},
+                "recipient_email": {"DataType": "String", "StringValue": recipient},
+            }
+            if order_id:
+                attrs["order_id"] = {"DataType": "String", "StringValue": order_id}
 
         try:
             response = self._get_client().publish(
-                TopicArn=self.topic_arn,
+                TopicArn=target_topic_arn,
                 Subject=safe_subject,
                 Message=message,
                 MessageAttributes=attrs,
             )
-            record["channel"] = "aws_sns"
-            record["delivery_scope"] = "topic_broadcast"
             record["status"] = "sent"
             record["message_id"] = response.get("MessageId", "")
             self._mark_sent(dedupe_key)
@@ -221,25 +403,25 @@ class NotificationService:
                 self.sent_log.append(record)
             if self._logger:
                 self._logger.info(
-                    "[SNS] Published event=%s role=%s order=%s message_id=%s",
+                    "[SNS] Published event=%s role=%s scope=%s order=%s message_id=%s",
                     event_type,
                     recipient_role,
+                    record["delivery_scope"],
                     order_id or "-",
                     record["message_id"],
                 )
         except (BotoCoreError, ClientError, Exception) as exc:
             # Do NOT mark dedupe_key on failure so retries are not blocked.
-            record["channel"] = "aws_sns"
-            record["delivery_scope"] = "topic_broadcast"
             record["status"] = "failed"
             record["error"] = type(exc).__name__
             with self._lock:
                 self.sent_log.append(record)
             if self._logger:
                 self._logger.error(
-                    "[SNS ERROR] Failed event=%s role=%s order=%s error_type=%s",
+                    "[SNS ERROR] Failed event=%s role=%s scope=%s order=%s error_type=%s",
                     event_type,
                     recipient_role,
+                    record["delivery_scope"],
                     order_id or "-",
                     type(exc).__name__,
                 )
@@ -264,31 +446,43 @@ class NotificationService:
             f"Progress:         {int(order.get('progress_percent', 0) or 0)}%"
         )
 
+    def build_booking_message_parts(self, order: dict[str, Any]) -> tuple[str, str, str]:
+        """Compose subject, plain-text body, and branded HTML body for a booking confirmation."""
+        subject = f"TailorBooking Confirmation - Order {order['order_id']}"
+        greeting = f"Hello {order.get('customer_name', 'Valued Customer')},"
+        intro = (
+            "Thank you for booking with TailorBooking. Your tailoring appointment "
+            "has been registered successfully. You can track stitching progress anytime "
+            "inside your customer dashboard."
+        )
+        rows = build_order_detail_rows(order, include_price=True, include_address=True)
+        rows.append(("Updated At", utc_now_iso()))
+        text_body = render_email_text(greeting=greeting, intro=intro, rows=rows)
+        html_body = render_email_html(
+            heading="Booking Confirmation",
+            greeting=greeting,
+            intro=intro,
+            rows=rows,
+        )
+        return subject, text_body, html_body
+
     def build_booking_message(self, order: dict[str, Any]) -> tuple[str, str]:
         """Compose subject and plain-text body for a booking confirmation."""
-        subject = f"TailorBooking Confirmation - Order {order['order_id']}"
-        body = (
-            f"Hello {order.get('customer_name', 'Valued Customer')},\n\n"
-            "Thank you for booking with TailorBooking. Your tailoring appointment "
-            "has been registered successfully.\n\n"
-            f"{self._order_summary_block(order)}\n\n"
-            f"Updated At:       {utc_now_iso()}\n\n"
-            "You can track stitching progress anytime inside your customer dashboard.\n\n"
-            "Warm regards,\n"
-            "The TailorBooking Atelier Team"
-        )
-        return subject, body
+        subject, text_body, _html_body = self.build_booking_message_parts(order)
+        return subject, text_body
 
     # ---------------- Existing Public Entry Point ----------------
     def send_booking_confirmation(self, order: dict[str, Any]) -> dict[str, Any]:
         """Dispatch a booking confirmation through SNS or local simulated log."""
-        subject, message = self.build_booking_message(order)
+        subject, message, html_body = self.build_booking_message_parts(order)
         return self._record_and_send(
             event_type="BOOKING_CONFIRMED",
             recipient_role="customer",
             recipient_email=order.get("customer_email", ""),
+            recipient_id=order.get("customer_id", ""),
             subject=subject,
             message=message,
+            html_body=html_body,
             order_id=order.get("order_id", ""),
             event_key=f"BOOKING_CONFIRMED:customer:{order.get('order_id', '')}",
         )
@@ -304,6 +498,7 @@ class NotificationService:
                 event_type="CUSTOMER_REGISTERED",
                 recipient_role="customer",
                 recipient_email=cust_email,
+                recipient_id=cust_id,
                 subject="Welcome to TailorBooking",
                 message=(
                     f"Hello {cust_name},\n\n"
@@ -384,6 +579,7 @@ class NotificationService:
                 event_type=event_type,
                 recipient_role="tailor",
                 recipient_email=tailor.get("email", ""),
+                recipient_id=tid,
                 subject=subject,
                 message=(
                     f"Hello {tailor.get('full_name', 'Tailor')},\n\n"
@@ -439,6 +635,7 @@ class NotificationService:
                 event_type="TAILOR_ORDER_ASSIGNED",
                 recipient_role="tailor",
                 recipient_email=tailor.get("email", ""),
+                recipient_id=tailor.get("tailor_id", ""),
                 subject=f"New Order Assigned - {oid}",
                 message=(
                     f"Hello {tailor.get('full_name', 'Tailor')},\n\n"
@@ -462,6 +659,7 @@ class NotificationService:
                     event_type="TAILOR_ORDER_REASSIGNED",
                     recipient_role="tailor",
                     recipient_email=prev_tailor.get("email", ""),
+                    recipient_id=prev_tailor.get("tailor_id", ""),
                     subject=f"Order Reassigned - {oid}",
                     message=(
                         f"Hello {prev_tailor.get('full_name', 'Tailor')},\n\n"
@@ -490,6 +688,7 @@ class NotificationService:
                     event_type=cust_event,
                     recipient_role="customer",
                     recipient_email=order.get("customer_email", ""),
+                    recipient_id=order.get("customer_id", ""),
                     subject=cust_subject,
                     message=(
                         f"Hello {order.get('customer_name', 'Valued Customer')},\n\n"
@@ -521,6 +720,7 @@ class NotificationService:
                 event_type="TAILOR_ORDER_UNASSIGNED",
                 recipient_role="tailor",
                 recipient_email=prev_tailor.get("email", ""),
+                recipient_id=prev_tailor.get("tailor_id", ""),
                 subject=f"Order Unassigned - {oid}",
                 message=(
                     f"Hello {prev_tailor.get('full_name', 'Tailor')},\n\n"
@@ -573,6 +773,7 @@ class NotificationService:
                 event_type=event_type,
                 recipient_role="customer",
                 recipient_email=order.get("customer_email", ""),
+                recipient_id=order.get("customer_id", ""),
                 subject=f"{friendly_title} - Order {oid}",
                 message=(
                     f"Hello {order.get('customer_name', 'Valued Customer')},\n\n"
@@ -626,6 +827,7 @@ class NotificationService:
                         event_type=t_event,
                         recipient_role="tailor",
                         recipient_email=tailor.get("email", ""),
+                        recipient_id=tailor.get("tailor_id", ""),
                         subject=f"Order {oid} - {new_status}",
                         message=(
                             f"Hello {tailor.get('full_name', 'Tailor')},\n\n"
@@ -659,6 +861,7 @@ class NotificationService:
                 event_type="ORDER_DETAILS_UPDATED",
                 recipient_role="customer",
                 recipient_email=order.get("customer_email", ""),
+                recipient_id=order.get("customer_id", ""),
                 subject=f"Booking Updated - Order {oid}",
                 message=(
                     f"Hello {order.get('customer_name', 'Valued Customer')},\n\n"
@@ -678,6 +881,7 @@ class NotificationService:
                     event_type="TAILOR_BOOKING_UPDATED",
                     recipient_role="tailor",
                     recipient_email=tailor.get("email", ""),
+                    recipient_id=tailor.get("tailor_id", ""),
                     subject=f"Order Details Updated - {oid}",
                     message=(
                         f"Hello {tailor.get('full_name', 'Tailor')},\n\n"
@@ -725,6 +929,7 @@ class NotificationService:
                 event_type="MEASUREMENTS_UPDATED",
                 recipient_role="customer",
                 recipient_email=customer.get("email", ""),
+                recipient_id=cid,
                 subject="Your Body Measurements Were Updated",
                 message=(
                     f"Hello {cname},\n\n"
@@ -750,6 +955,7 @@ class NotificationService:
                     event_type="TAILOR_MEASUREMENTS_UPDATED",
                     recipient_role="tailor",
                     recipient_email=tailor["email"],
+                    recipient_id=tid,
                     subject=f"Customer Measurements Updated - Order {order.get('order_id', '')}",
                     message=(
                         f"Hello {tailor.get('full_name', 'Tailor')},\n\n"
@@ -888,6 +1094,15 @@ def init_notification_service(app: Flask) -> NotificationService:
         topic_arn=app.config.get("SNS_TOPIC_ARN"),
         region_name=app.config.get("AWS_REGION", "ap-south-1"),
         admin_email=str(app.config.get("ADMIN_EMAIL", "")),
+        confirmations_topic_name=str(
+            app.config.get("SNS_CONFIRMATIONS_TOPIC_NAME", "TailorBookingConfirmations")
+        ),
+        recipient_isolation_enabled=bool(
+            app.config.get("SNS_RECIPIENT_ISOLATION_ENABLED", False)
+        ),
+        recipient_topic_prefix=str(
+            app.config.get("SNS_RECIPIENT_TOPIC_PREFIX", "TailorBooking_")
+        ),
         logger=app.logger,
     )
     app.extensions["notifications"] = service

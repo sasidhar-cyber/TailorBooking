@@ -105,6 +105,8 @@ All five tables use `PAY_PER_REQUEST` (on-demand) billing for cost efficiency in
 5. When `SNS_ENABLED=true` and `SNS_TOPIC_ARN` is configured, Boto3 calls `sns.publish(...)` with `order_id` and `event_type=BOOKING_CONFIRMED` message attributes.
 6. When `SNS_ENABLED=false` (local mode), the notification is recorded in `app.extensions["notifications"].sent_log` and logged via Flask's logger so booking creation always works offline.
 
+> See [sns_notifications.md](sns_notifications.md) for the full `TailorBookingConfirmations` + recipient-isolated private SNS topic architecture, subscription confirmation flow, least-privilege IAM policy, and sandbox/production requirements.
+
 ---
 
 ## 5. Security Controls

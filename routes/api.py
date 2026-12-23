@@ -699,10 +699,15 @@ def api_customer_orders() -> tuple[Any, int]:
     saved = repo.save_order(order.to_dict())
     notif, _admin_notifs = get_notification_service().notify_booking_created(saved)
     if notif.get("status") == "sent":
-        if notif.get("delivery_scope") == "direct_email":
-            message = f"Booking {order_id} confirmed successfully! A confirmation email has been sent."
+        if notif.get("delivery_scope") in {"direct_email", "recipient_isolated_email"}:
+            message = f"Booking {order_id} confirmed successfully! A confirmation email has been sent to your registered email address."
         else:
             message = f"Booking {order_id} confirmed successfully! A booking notification alert has been queued."
+    elif notif.get("status") == "pending_confirmation":
+        message = (
+            f"Booking {order_id} created! Please check your email inbox and confirm your TailorBooking "
+            "notification subscription to receive booking emails."
+        )
     elif notif.get("status") == "simulated":
         message = f"Booking {order_id} created successfully! Your confirmation details are available in your account."
     else:

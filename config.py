@@ -62,7 +62,19 @@ class BaseConfig:
 
     # Amazon SNS configuration
     SNS_ENABLED = _to_bool(os.environ.get("SNS_ENABLED"), False)
+    SNS_CONFIRMATIONS_TOPIC_NAME = (
+        os.environ.get("SNS_CONFIRMATIONS_TOPIC_NAME", "TailorBookingConfirmations").strip()
+        or "TailorBookingConfirmations"
+    )
     SNS_TOPIC_ARN = os.environ.get("SNS_TOPIC_ARN", "").strip() or None
+    # Opt-in per-recipient private SNS topics (prevents cross-customer PII broadcast)
+    SNS_RECIPIENT_ISOLATION_ENABLED = _to_bool(
+        os.environ.get("SNS_RECIPIENT_ISOLATION_ENABLED"), False
+    )
+    SNS_RECIPIENT_TOPIC_PREFIX = (
+        os.environ.get("SNS_RECIPIENT_TOPIC_PREFIX", "TailorBooking_").strip()
+        or "TailorBooking_"
+    )
 
     # Frontend API base URL (empty string = same-origin /api) and strict CORS allowlist
     API_BASE_URL = os.environ.get("API_BASE_URL", "").strip().rstrip("/")

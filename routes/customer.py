@@ -306,10 +306,15 @@ def book() -> object:
         # Trigger SNS notification (mocked locally if SNS_ENABLED=false)
         notif, _admin_notifs = get_notification_service().notify_booking_created(saved)
         if notif.get("status") == "sent":
-            if notif.get("delivery_scope") == "direct_email":
-                flash(f"Booking {order_id} confirmed successfully! A confirmation email has been sent.", "success")
+            if notif.get("delivery_scope") in {"direct_email", "recipient_isolated_email"}:
+                flash(f"Booking {order_id} confirmed successfully! A confirmation email has been sent to your registered email address.", "success")
             else:
                 flash(f"Booking {order_id} confirmed successfully! A booking notification alert has been queued.", "success")
+        elif notif.get("status") == "pending_confirmation":
+            flash(
+                f"Booking {order_id} created! Please check your email inbox and confirm your TailorBooking notification subscription to receive booking emails.",
+                "info",
+            )
         elif notif.get("status") == "simulated":
             flash(
                 f"Booking {order_id} created successfully! Your confirmation details are available in your account.",
