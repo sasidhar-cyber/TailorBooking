@@ -64,7 +64,13 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // Keep appointment and delivery dates consistent.
   const appointmentInput = document.getElementById("appointment_date");
-  const today = new Date().toISOString().split("T")[0];
+  const localDateString = (date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  };
+  const today = localDateString(new Date());
 
   if (appointmentInput) {
     appointmentInput.min = today;
@@ -90,7 +96,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const dt = new Date(dateStr + "T00:00:00");
     if (Number.isNaN(dt.getTime())) return "";
     dt.setDate(dt.getDate() + days);
-    return dt.toISOString().split("T")[0];
+    return localDateString(dt);
   }
 
   function syncServiceSummary() {

@@ -69,8 +69,8 @@
             <div class="col-md-6">
               <label class="form-label" for="fabricSource">Fabric arrangement *</label>
               <select class="form-select" id="fabricSource" name="fabric_source">
-                <option value="Customer's own fabric">I will provide my own fabric</option>
-                <option value="Shop fabric">I need fabric from the shop</option>
+                <option value="Customer's own fabric" {% if form_data.get("fabric_source", "Customer's own fabric") == "Customer's own fabric" %}selected{% endif %}>I will provide my own fabric</option>
+                <option value="Shop fabric" {% if form_data.get("fabric_source") == "Shop fabric" %}selected{% endif %}>I need fabric from the shop</option>
               </select>
               <div class="form-text">Shop fabric is subject to availability and confirmation.</div>
             </div>
@@ -161,13 +161,7 @@
             </div>
           </div>
           <button type="submit" class="btn-ink w-100 mb-3">Confirm Booking</button>
-          <p class="small text-body-muted mb-0">
-            {% if sns_enabled %}
-              Confirmation sent via Amazon SNS to {{ customer.email }}.
-            {% else %}
-              Local mode: confirmation notification will be logged for {{ customer.email }}.
-            {% endif %}
-          </p>
+          <p class="small text-body-muted mb-0">Booking updates will be sent to your registered email when available.</p>
         </div>
       </div>
     </div>

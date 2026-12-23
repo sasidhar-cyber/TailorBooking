@@ -601,6 +601,7 @@ def api_customer_orders() -> tuple[Any, int]:
     service_type = sanitize_text(str(data.get("service_type") or ""), 100)
     garment_description = sanitize_text(str(data.get("garment_description") or ""), 400)
     fabric_type = sanitize_text(str(data.get("fabric_type") or ""), 80) or "Customer Provided"
+    fabric_source = sanitize_text(str(data.get("fabric_source") or ""), 40) or "Customer's own fabric"
     appointment_date_raw = str(data.get("appointment_date") or "").strip()
     appointment_slot = sanitize_text(str(data.get("appointment_slot") or ""), 40)
     pickup_date_raw = str(data.get("pickup_date") or "").strip()
@@ -617,6 +618,8 @@ def api_customer_orders() -> tuple[Any, int]:
     errors: list[str] = []
     if not service:
         errors.append("Please select a valid tailoring service.")
+    if fabric_source not in {"Customer's own fabric", "Shop fabric"}:
+        errors.append("Please select a valid fabric arrangement.")
     if len(garment_description) < 5:
         errors.append("Please briefly describe the garment or alteration needed.")
     if not appt_date or appt_date < today:
@@ -647,6 +650,7 @@ def api_customer_orders() -> tuple[Any, int]:
         service_category=service["category"],
         garment_description=garment_description,
         fabric_type=fabric_type,
+        fabric_source=fabric_source,
         appointment_date=appt_date.isoformat(),
         appointment_slot=appointment_slot,
         pickup_date=pickup_date.isoformat(),
@@ -674,9 +678,9 @@ def api_customer_orders() -> tuple[Any, int]:
     saved = repo.save_order(order.to_dict())
     notif = get_notification_service().send_booking_confirmation(saved)
     if notif.get("status") == "sent":
-        message = f"Booking {order_id} confirmed! An email notification has been dispatched via AWS SNS."
+        message = f"Booking {order_id} confirmed successfully! A confirmation email has been sent."
     elif notif.get("status") == "simulated":
-        message = f"Booking {order_id} created successfully! (Local mode: SNS confirmation logged for {customer['email']}.)"
+        message = f"Booking {order_id} created successfully! Your confirmation details are available in your account."
     else:
         message = f"Booking {order_id} created, though sending the confirmation notification encountered an issue."
 
