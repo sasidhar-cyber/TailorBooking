@@ -39,6 +39,51 @@ document.addEventListener("DOMContentLoaded", function () {
   const summaryDays = document.getElementById("summaryServiceDays");
   const pickupInput = document.getElementById("pickupDateInput");
   const deliveryInput = document.getElementById("deliveryDateInput");
+  const fabricSelect = document.getElementById("fabric_type");
+  const fabricSource = document.getElementById("fabricSource");
+  const summaryFabric = document.getElementById("summaryFabricType");
+  const summaryFabricSource = document.getElementById("summaryFabricSource");
+
+  function syncFabricSummary() {
+    if (summaryFabric && fabricSelect) {
+      summaryFabric.textContent = fabricSelect.value || "Not selected";
+    }
+    if (summaryFabricSource && fabricSource) {
+      summaryFabricSource.textContent =
+        fabricSource.value === "Shop fabric" ? "Shop fabric" : "Own fabric";
+    }
+  }
+
+  if (fabricSelect) {
+    fabricSelect.addEventListener("change", syncFabricSummary);
+    syncFabricSummary();
+  }
+  if (fabricSource) {
+    fabricSource.addEventListener("change", syncFabricSummary);
+  }
+
+  // Keep appointment and delivery dates consistent.
+  const appointmentInput = document.getElementById("appointment_date");
+  const today = new Date().toISOString().split("T")[0];
+
+  if (appointmentInput) {
+    appointmentInput.min = today;
+  }
+  if (pickupInput) {
+    pickupInput.min = today;
+  }
+  if (deliveryInput) {
+    deliveryInput.min = pickupInput?.value || today;
+  }
+  if (pickupInput && deliveryInput) {
+    pickupInput.addEventListener("change", () => {
+      deliveryInput.min = pickupInput.value || today;
+      if (deliveryInput.value && deliveryInput.value < deliveryInput.min) {
+        deliveryInput.value = deliveryInput.min;
+      }
+    });
+  }
+
 
   function addDays(dateStr, days) {
     if (!dateStr) return "";

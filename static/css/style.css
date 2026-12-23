@@ -1378,3 +1378,26 @@ a {
   padding: 0.25rem 0.55rem;
   background: var(--ivory);
 }
+
+
+/* Booking fabric selection improvements */
+#fabric_type,
+#fabricSource {
+  min-height: 46px;
+}
+
+#summaryFabricType,
+#summaryFabricSource {
+  max-width: 65%;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 575.98px) {
+  .service-pick-row {
+    padding: 0.8rem;
+  }
+
+  .sheet-body {
+    min-width: 0;
+  }
+}

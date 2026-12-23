@@ -51,8 +51,28 @@
         <div class="sheet-body">
           <div class="row g-3">
             <div class="col-md-6">
-              <label class="form-label" for="fabric_type">Fabric type</label>
-              <input type="text" class="form-control" id="fabric_type" name="fabric_type" value="{{ form_data.get('fabric_type', 'Customer Provided') }}" placeholder="e.g., Merino wool, linen, cotton">
+              <label class="form-label" for="fabric_type">Preferred fabric *</label>
+              <select class="form-select" id="fabric_type" name="fabric_type" required>
+                {% set selected_fabric = form_data.get('fabric_type', 'Customer Provided') %}
+                {% for fabric in [
+                  'Cotton', 'Premium Cotton', 'Linen', 'Silk',
+                  'Raw Silk', 'Wool', 'Merino Wool', 'Denim',
+                  'Georgette', 'Chiffon', 'Velvet', 'Rayon / Viscose',
+                  'Polyester', 'Customer Provided',
+                  'Other (describe in instructions)'
+                ] %}
+                  <option value="{{ fabric }}" {% if selected_fabric == fabric %}selected{% endif %}>{{ fabric }}</option>
+                {% endfor %}
+              </select>
+              <div class="form-text">Fabric availability will be confirmed by the shop.</div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label" for="fabricSource">Fabric arrangement *</label>
+              <select class="form-select" id="fabricSource" name="fabric_source">
+                <option value="Customer's own fabric">I will provide my own fabric</option>
+                <option value="Shop fabric">I need fabric from the shop</option>
+              </select>
+              <div class="form-text">Shop fabric is subject to availability and confirmation.</div>
             </div>
             <div class="col-md-6">
               <label class="form-label">Measurements attached</label>
@@ -122,6 +142,14 @@
             <div class="d-flex justify-content-between">
               <span class="text-body-muted">Category</span>
               <span id="summaryServiceCategory">—</span>
+            </div>
+            <div class="d-flex justify-content-between gap-2">
+              <span class="text-body-muted">Fabric</span>
+              <span id="summaryFabricType" class="text-end">Customer Provided</span>
+            </div>
+            <div class="d-flex justify-content-between gap-2">
+              <span class="text-body-muted">Fabric source</span>
+              <span id="summaryFabricSource" class="text-end">Own fabric</span>
             </div>
             <div class="d-flex justify-content-between">
               <span class="text-body-muted">Turnaround</span>
